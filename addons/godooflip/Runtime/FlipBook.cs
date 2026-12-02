@@ -57,7 +57,9 @@ public partial class FlipBook : Control
     private StackEdge _spineEdge;
     private Pile _pileLeft, _pileRight; // what lies on each half right now
     private bool _turningCover;
-    private float _offsetFrom, _offsetTo;
+    private float _offsetFrom, _offsetTo; // the slide at the turn's start and end (equal at rest)
+    private float _progress;               // the turn's eased progress, 0 at rest
+    private StackEdge _liftFrom, _liftTo;  // the turning sheet's own edge where it lifts off and lands
     private ImageTexture _coverColourTexture;
     private Color _coverColourTextureColour;
     private TurningPage _turning;
@@ -395,10 +397,16 @@ public partial class FlipBook : Control
         _spineEdge = new StackEdge { Name = "SpineEdge", Lines = false };
         _root.AddChild(_spine);
         _root.AddChild(_spineEdge);
+        // The turning sheet's own edge band: the mesh has no thickness, so its band stays where it lifted
+        // off and fades in where it lands, instead of popping at both ends of the turn.
+        _liftFrom = new StackEdge { Name = "LiftFromEdge", Visible = false };
+        _liftTo = new StackEdge { Name = "LiftToEdge", Visible = false };
         _leftHalf = new BookHalf { Name = "LeftHalf" };
         _rightHalf = new BookHalf { Name = "RightHalf" };
         _root.AddChild(_leftHalf);
         _root.AddChild(_rightHalf);
+        _root.AddChild(_liftFrom);
+        _root.AddChild(_liftTo);
         _turning = new TurningPage { Name = "TurningPage", Visible = false, ZIndex = 1 };
         _root.AddChild(_turning);
         // Plays while the tree is paused (§4.4). A polyphonic stream, so a new turn's sound does not cut off
@@ -431,6 +439,10 @@ public partial class FlipBook : Control
 
     /// <summary>The page in the air, for tests.</summary>
     internal TurningPage Turning => _turning;
+
+    /// <summary>The turning sheet's edge band where it lifted off and where it lands, for tests; empty when hidden.</summary>
+    internal Rect2 LiftFromRect => _liftFrom.Visible ? new Rect2(_liftFrom.Position, _liftFrom.Size) : new Rect2();
+    internal Rect2 LiftToRect => _liftTo.Visible ? new Rect2(_liftTo.Position, _liftTo.Size) : new Rect2();
 
     /// <summary>How far the book is slid sideways right now (§4.3), for tests.</summary>
     internal float Offset => _root?.Position.X ?? 0f;
@@ -472,15 +484,17 @@ public partial class FlipBook : Control
         var book = Geometry(_cache.PageCount);
         var page = book.PageSize;
         _root.Size = Size;
-        // Each half is a pile: board, sheets, top page, and the other cover on a closed book (§4.1, §4.3).
-        _leftHalf.Lay(book, right: false, _pileLeft, PileHeights(_pileLeft), _leftSlot.GetTexture(),
-            style.CoverLook(FaceKind.FrontCoverInside), style.CoverLook(FaceKind.BackCoverOutside), style);
-        _rightHalf.Lay(book, right: true, _pileRight, PileHeights(_pileRight), _rightSlot.GetTexture(),
-            style.CoverLook(FaceKind.BackCoverInside), style.CoverLook(FaceKind.FrontCoverOutside), style);
         // The spine, between the boards, while both halves have one (open, or a page turning).
         float board = PileHeight(new Pile(1, 0));
         var strip = book.SpineStrip(board);
         bool spine = _pileLeft.Boards >= 1 && _pileRight.Boards >= 1 && book.Spine > 0;
+        // Each half is a pile: board, sheets, top page, and the other cover on a closed book (§4.1, §4.3).
+        // Without the spine strip, the paper is cut at the board's edge instead of reaching the middle.
+        float inset = spine ? 0f : book.HalfSpine;
+        _leftHalf.Lay(book, right: false, _pileLeft, PileHeights(_pileLeft), _leftSlot.GetTexture(),
+            style.CoverLook(FaceKind.FrontCoverInside), style.CoverLook(FaceKind.BackCoverOutside), style, inset);
+        _rightHalf.Lay(book, right: true, _pileRight, PileHeights(_pileRight), _rightSlot.GetTexture(),
+            style.CoverLook(FaceKind.BackCoverInside), style.CoverLook(FaceKind.FrontCoverOutside), style, inset);
         _spine.Visible = spine;
         _spine.Position = strip.Position;
         _spine.Size = strip.Size;
@@ -492,6 +506,7 @@ public partial class FlipBook : Control
         // The turning sheet at the book's base, against the spine; the shader lifts it onto the piles.
         _turning.Position = new Vector2(book.SpineX, _turningCover ? book.CoverTop : book.PageTop);
         _turning.PageSize = _turningCover ? book.CoverSize : page;
+        LayTurnExtras(book, style);
 
         // Render at the page's size on screen, so text stays sharp on a scaled book (§6.3).
         var scale = GetGlobalTransformWithCanvas().Scale.Abs();
@@ -510,9 +525,9 @@ public partial class FlipBook : Control
         int spread = _queue.Current;
         _turning.Visible = false;
         _turningCover = false;
+        _progress = 0f;
         (_pileLeft, _pileRight) = new PageStack(spreads).Piles(spread);
         Layout();
-        _root.Position = new Vector2(Geometry(_cache.PageCount).Offset(spreads, spread), 0);
         ShowFace(_leftSlot, spreads.Left(spread));
         ShowFace(_rightSlot, spreads.Right(spread));
         ClearSlot(_frontSlot);
@@ -539,6 +554,7 @@ public partial class FlipBook : Control
         var stack = new PageStack(spreads);
         (_pileLeft, _pileRight) = stack.Under(turn.Sheet);
         _turningCover = spreads.IsCoverSheet(turn.Sheet);
+        _progress = 0f;
         Layout();
         var (start, end) = stack.TurnPiles(turn);
         _turning.SetStacks(PileHeight(start), PileHeight(end), PileHeight(_pileLeft), PileHeight(_pileRight));
@@ -552,8 +568,6 @@ public partial class FlipBook : Control
         float hinge = _turningCover ? book.HalfSpine : 0f;
         float side = turn.Direction == TurnDirection.Forward ? 1f : -1f;
         _turning.SetHinge(side * hinge, -side * hinge);
-        _offsetFrom = book.Offset(spreads, turn.From);
-        _offsetTo = book.Offset(spreads, turn.To);
         _turning.SetShape(_turningCover ? TurnShape.Rigid(style.Lift) : style.Shape);
         _turning.SetShading(style.SpineShadow, style.SpineShadowWidth, style.CurlShading, style.LightAngle);
         _turning.SetCastShadow(style.CastShadowColour, style.CastShadowOffset);
@@ -562,6 +576,60 @@ public partial class FlipBook : Control
         _turning.Progress = 0f;
         _turning.Visible = true;
     }
+
+    /// <summary>
+    /// What depends on the turn and on the size, so a resize mid-turn keeps it right: the slide's ends
+    /// (§4.3: a closed book is centred on its cover, snapped to whole pixels at rest) and the turning
+    /// sheet's own edge band where it lifts off and where it lands.
+    /// </summary>
+    private void LayTurnExtras(BookLayout book, FlipBookStyle style)
+    {
+        var spreads = _queue.Spreads;
+        _liftFrom.Visible = _liftTo.Visible = false;
+        if (_queue.Active is not { Instant: false } turn)
+        {
+            _offsetFrom = _offsetTo = SnapSigned(book.Offset(spreads, _queue.Current));
+            ApplyProgress();
+            return;
+        }
+        _offsetFrom = SnapSigned(book.Offset(spreads, turn.From));
+        _offsetTo = SnapSigned(book.Offset(spreads, turn.To));
+        var (start, end) = new PageStack(spreads).TurnPiles(turn);
+        bool startRight = turn.Direction == TurnDirection.Forward;
+        LayLiftBand(_liftFrom, book, style, startRight, start);
+        LayLiftBand(_liftTo, book, style, !startRight, end);
+        ApplyProgress();
+    }
+
+    /// <summary>The turning sheet's band on one side: under its rect at the top of <paramref name="pile"/>, as thick as the sheet.</summary>
+    private void LayLiftBand(StackEdge band, BookLayout book, FlipBookStyle style, bool right, Pile pile)
+    {
+        float top = PileHeight(pile);
+        float below = PileHeight(right ? _pileRight : _pileLeft);
+        var rect = _turningCover ? book.Cover(right, top) : book.Page(right, top);
+        band.Position = new Vector2(rect.Position.X, rect.End.Y);
+        band.Size = new Vector2(rect.Size.X, Math.Max(top - below, 0f));
+        band.Lines = !_turningCover;
+        if (_turningCover)
+            band.SetColours(style.CoverEdgeColour, style.CoverEdgeColour);
+        else
+            band.SetColours(style.StackEdgeColour, style.StackLineColour);
+    }
+
+    /// <summary>Applies <see cref="_progress"/>: the slide, and the lift bands fading out as the sheet lifts and in as it lands.</summary>
+    private void ApplyProgress()
+    {
+        _root.Position = new Vector2(Mathf.Lerp(_offsetFrom, _offsetTo, _progress), 0);
+        bool turning = _queue?.Active is { Instant: false };
+        float from = Mathf.Clamp(1f - 4f * _progress, 0f, 1f), to = Mathf.Clamp(4f * _progress - 3f, 0f, 1f);
+        _liftFrom.Visible = turning && from > 0f && _liftFrom.Size.Y > 0f;
+        _liftTo.Visible = turning && to > 0f && _liftTo.Size.Y > 0f;
+        _liftFrom.Modulate = new Color(1, 1, 1, from);
+        _liftTo.Modulate = new Color(1, 1, 1, to);
+    }
+
+    /// <summary><see cref="Snap"/> for a signed length.</summary>
+    private float SnapSigned(float length) => Math.Sign(length) * Snap(Math.Abs(length));
 
     private void ShowFace(PageSlot slot, Face face)
     {
@@ -628,10 +696,9 @@ public partial class FlipBook : Control
         // Linear time; Core eases it, in steps when the style sets a framerate.
         _tween.TweenMethod(Callable.From<float>(t =>
         {
-            float p = TurnTiming.Progress(t, duration, fps);
-            _turning.Progress = p;
-            // Opening and closing slide the book to centre what shows, in the same steps (§4.3).
-            _root.Position = new Vector2(Mathf.Lerp(_offsetFrom, _offsetTo, p), 0);
+            _progress = TurnTiming.Progress(t, duration, fps);
+            _turning.Progress = _progress;
+            ApplyProgress();
         }), 0f, 1f, duration);
         _tween.TweenCallback(Callable.From(FinishTurn));
     }

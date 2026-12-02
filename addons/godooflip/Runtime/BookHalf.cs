@@ -20,18 +20,26 @@ public partial class BookHalf : Control
         StretchMode = TextureRect.StretchModeEnum.Scale,
         MouseFilter = MouseFilterEnum.Ignore,
     };
+    // The sheets' edges and the top page, clipped to where paper may show (cut at the board's edge when
+    // the spine strip does not show).
+    private readonly Control _paper = new() { Name = "Paper", ClipContents = true, MouseFilter = MouseFilterEnum.Ignore };
     private readonly StackEdge _topEdge = new() { Name = "TopBoardEdge", Lines = false };
     private readonly CoverFace _top = new() { Name = "TopBoard" };
 
     public BookHalf()
     {
         MouseFilter = MouseFilterEnum.Ignore;
-        foreach (var part in new Control[] { _board, _boardEdge, _sheetEdge, _page, _topEdge, _top })
+        foreach (var part in new Control[] { _board, _boardEdge, _paper, _topEdge, _top })
             AddChild(part);
+        _paper.AddChild(_sheetEdge);
+        _paper.AddChild(_page);
     }
 
     /// <summary>The rect of the page on top, for tests; empty when the top face is a cover.</summary>
-    public Rect2 PageRect => _page.Visible ? new Rect2(_page.Position, _page.Size) : new Rect2();
+    public Rect2 PageRect => _page.Visible ? new Rect2(_paper.Position + _page.Position, _page.Size) : new Rect2();
+
+    /// <summary>Where paper may show on this half, for tests.</summary>
+    public Rect2 PaperClip => new(_paper.Position, _paper.Size);
 
     /// <summary>The rect of the top cover board, for tests; empty when there is none.</summary>
     public Rect2 TopBoardRect => _top.Visible ? new Rect2(_top.Position, _top.Size) : new Rect2();
@@ -40,15 +48,19 @@ public partial class BookHalf : Control
     public Rect2 BoardRect => _board.Visible ? new Rect2(_board.Position, _board.Size) : new Rect2();
 
     /// <summary>The sheet edges' band, for tests; empty when there are no sheets.</summary>
-    public Rect2 SheetEdgeRect => _sheetEdge.Visible ? new Rect2(_sheetEdge.Position, _sheetEdge.Size) : new Rect2();
+    public Rect2 SheetEdgeRect => _sheetEdge.Visible ? new Rect2(_paper.Position + _sheetEdge.Position, _sheetEdge.Size) : new Rect2();
 
     /// <summary>
     /// Lays the half out. <paramref name="heights"/> gives the snapped tops of the board, the sheets and the
-    /// top board; <paramref name="page"/> is the slot texture shown on top when the pile has sheets.
+    /// top board; <paramref name="page"/> is the slot texture shown on top when the pile has sheets. Paper
+    /// is cut <paramref name="inset"/> from the middle: the board's edge when the spine strip is not there
+    /// to fill the gap (a closed book, a cover turning).
     /// </summary>
     public void Lay(BookLayout layout, bool right, Pile pile, (float Board, float Sheets, float Top) heights,
-        Texture2D page, CoverFace.Look board, CoverFace.Look top, FlipBookStyle style)
+        Texture2D page, CoverFace.Look board, CoverFace.Look top, FlipBookStyle style, float inset = 0f)
     {
+        _paper.Position = new Vector2(right ? layout.SpineX + inset : 0f, 0f);
+        _paper.Size = new Vector2(right ? layout.Size.X - layout.SpineX - inset : layout.SpineX - inset, layout.Size.Y);
         bool hasBoard = pile.Boards >= 1;
         bool hasSheets = pile.Sheets > 0;
         bool hasTop = pile.Boards >= 2;
@@ -61,6 +73,7 @@ public partial class BookHalf : Control
 
         // The sheets: their edges below the top page.
         var pageRect = layout.Page(right, heights.Sheets);
+        pageRect.Position -= _paper.Position; // in the clip's space
         PlaceEdge(_sheetEdge, pageRect, heights.Sheets - heights.Board, hasSheets && heights.Sheets > heights.Board);
         _sheetEdge.SetColours(style.StackEdgeColour, style.StackLineColour);
         Place(_page, pageRect, hasSheets && !hasTop); // under a closed cover it cannot show

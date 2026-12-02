@@ -6,7 +6,7 @@ assignee: "claude"
 epic: "godooflip"
 dueDate: null
 created: "2026-12-02T12:08:21.000Z"
-modified: "2026-12-02T13:05:10.000Z"
+modified: "2026-12-02T13:27:18.000Z"
 completedAt: "2026-12-02T13:04:28.883Z"
 labels: ["v1.0.0", "m3", "runtime"]
 order: "Zp"
@@ -36,3 +36,10 @@ Board request with the book's thickness. The covers get a board thickness (an ed
 - Screenshots: closed book centred with its edge bands; the rigid cover mid-turn while the book slides; open book framed by the covers.
 - **Manual check:** test bench (Close / Open / Next on both ends; Pixel look while opening).
 - Board checked it in the test bench and approved it on 2026-12-02. Committed without a stern-reviewer pass (board asked to commit).
+
+## Review (stern-reviewer, after the commit) and fixes
+- **Major, fixed:** the closed book's offset was set only at rest, so a resize (or a resize mid-turn) left it off centre until the next landing. The slide's ends are now computed in `Layout` (`LayTurnExtras`) from the turn and the current size, and applied with the turn's progress (`ApplyProgress`). Engine test: a closed book resized from 800 to 1200 to 810 wide stays centred.
+- **Minor, fixed:** the offset at rest is snapped to whole pixels (`SnapSigned`), so a closed cover's title does not blur at e.g. 810 px wide.
+- **Minor, fixed:** a lifted sheet's own edge band vanished for the whole turn (4 px for a cover). Two internal bands (`LiftFromEdge`, `LiftToEdge`) stay where it lifted off and where it lands, fading out over the first quarter and in over the last. Engine test on the front cover.
+- **Minor, fixed:** the slide test used an inclusive `IsBetween`, so it passed with no slide; it now asserts strictly between, on a slower turn.
+- Core 645, engine 198 pass; `shader_check` (passed 3 runs; one earlier run failed its stack checks while the window was being resized by the desktop, not reproducible), `slot_check`, headless loads clean.

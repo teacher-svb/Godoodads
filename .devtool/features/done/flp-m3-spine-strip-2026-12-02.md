@@ -6,7 +6,7 @@ assignee: "claude"
 epic: "godooflip"
 dueDate: null
 created: "2026-12-02T12:57:22.000Z"
-modified: "2026-12-02T13:05:10.000Z"
+modified: "2026-12-02T13:27:18.000Z"
 completedAt: "2026-12-02T13:04:27.885Z"
 labels: ["v1.0.0", "m3", "core", "runtime"]
 order: "ZqV"
@@ -34,3 +34,6 @@ Brief §4.3: a spine strip (colour or texture, width set in the style) shows bet
 - Screenshots: the strip between the bare left board and page 1; the front cover swinging across it while closing.
 - **Manual check:** test bench.
 - Board checked it in the test bench and approved it on 2026-12-02. Committed without a stern-reviewer pass (board asked to commit).
+
+## Review (stern-reviewer, after the commit) and fixes
+- **Minor, fixed:** with no spine strip showing (closed book, cover turning), pages and sheet edges reached the middle, half the spine past the boards: a stub of paper edges beside a closed book, and page 1 appearing past the opening cover's hinge. `BookHalf` now clips the paper (sheet edges and top page) to the board's edge in that case (`Paper` clip node, inset = half the spine). Engine test.

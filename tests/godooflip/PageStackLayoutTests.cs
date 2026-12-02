@@ -64,16 +64,20 @@ public class PageStackLayoutTests
     [TestCase]
     public async Task A_closed_book_stands_on_one_half_centred_and_slides_open()
     {
-        var book = MakeBook(Style(), start: 0);
+        var style = Style();
+        style.TurnDuration = 0.5f; // slow enough to catch the slide mid-way
+        var book = MakeBook(style, start: 0);
         AssertThat(book.LeftHalf.BoardRect).IsEqual(new Rect2());
         AssertThat(book.RightHalf.TopBoardRect).IsEqual(new Rect2(400, 0, 400, 546)); // the front cover on top of it all
         AssertThat(book.RightHalf.PageRect).IsEqual(new Rect2());                    // under the cover
         AssertThat(book.Offset).IsEqual(-200f);                                       // centred on the cover
 
         book.Next(); // opens
-        await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
-        await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
-        AssertThat(book.Offset).IsBetween(-200f, 0f);
+        ulong end = Time.GetTicksMsec() + 2000;
+        while (book.Offset == -200f && Time.GetTicksMsec() < end)
+            await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        AssertThat(book.Offset).IsGreater(-200f); // strictly between: it slides, not snaps on landing
+        AssertThat(book.Offset).IsLess(0f);
         await Settle(book);
         AssertThat(book.Offset).IsEqual(0f);
         AssertThat(book.RightHalf.TopBoardRect).IsEqual(new Rect2());
@@ -126,6 +130,45 @@ public class PageStackLayoutTests
         await Settle(book);
         AssertThat(book.SpineRect).IsEqual(new Rect2());
         AssertThat(book.Offset).IsEqual(6f + 394f / 2);
+        Tree.Root.RemoveChild(book);
+    }
+
+    [TestCase]
+    public void A_resized_closed_book_stays_centred_on_whole_pixels()
+    {
+        var book = MakeBook(Style(spine: 12f), start: 0);
+        AssertThat(book.Offset).IsEqual(-(6f + 394f / 2));
+        book.Size = new Vector2(1200, 560); // cover 594 wide
+        AssertThat(book.Offset).IsEqual(-(6f + 594f / 2));
+        book.Size = new Vector2(810, 560);  // cover 399 wide: 6 + 199.5 would be a half pixel
+        AssertThat(book.Offset).IsEqual(Mathf.Round(book.Offset));
+        Tree.Root.RemoveChild(book);
+    }
+
+    [TestCase]
+    public async Task A_cover_keeps_its_edge_band_where_it_lifts_off_and_lands()
+    {
+        var style = Style();
+        style.TurnDuration = 0.5f;
+        var book = MakeBook(style, start: 0);
+        book.Next(); // the front cover lifts off the closed book: 14 px pile, 10 px under it
+        AssertThat(book.LiftFromRect).IsEqual(new Rect2(400, 546, 400, 4));
+        AssertThat(book.LiftToRect).IsEqual(new Rect2()); // not yet
+        await Settle(book);
+        AssertThat(book.LiftFromRect).IsEqual(new Rect2());
+        AssertThat(book.LeftHalf.BoardRect).IsEqual(new Rect2(0, 10, 400, 546)); // landed: its own board band takes over
+        Tree.Root.RemoveChild(book);
+    }
+
+    [TestCase]
+    public async Task Without_the_spine_strip_paper_stops_at_the_board()
+    {
+        var book = MakeBook(Style(spine: 12f), start: 0);
+        AssertThat(book.RightHalf.PaperClip.Position.X).IsEqual(406f); // closed: cut at the board's edge
+        book.Next();
+        AssertThat(book.RightHalf.PaperClip.Position.X).IsEqual(406f); // the cover turning: still no strip
+        await Settle(book);
+        AssertThat(book.RightHalf.PaperClip.Position.X).IsEqual(400f); // open: the pages reach the middle over the strip
         Tree.Root.RemoveChild(book);
     }
 

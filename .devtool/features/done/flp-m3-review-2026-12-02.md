@@ -1,13 +1,13 @@
 ---
 id: "flp-m3-review-2026-12-02"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooflip"
 dueDate: null
 created: "2026-12-02T13:07:43.000Z"
-modified: "2026-12-02T13:07:43.000Z"
-completedAt: null
+modified: "2026-12-02T13:17:25.000Z"
+completedAt: "2026-12-02T13:17:25.000Z"
 labels: ["v1.0.0", "m3", "review"]
 order: "d3"
 ---
@@ -32,3 +32,6 @@ Focus Godot first so it loads the new build. Open `demo/godooflip/test_bench.tsc
 - Reviews: stern-reviewer on child pages, input/sounds/shading and framerate/thickness, all findings fixed. Covers and spine (4b58713) were committed without a review, at the board's request.
 - Tests: Core 645, engine 195; `shader_check` and `slot_check` pass.
 - On `godooflip-1.0`, PR #36 (not a release; no tag until M5).
+
+## Result
+- Board approved M3 on 2026-12-02.
