@@ -1,0 +1,132 @@
+namespace Godoodads.Tests.Flip;
+
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using GdUnit4;
+using Godoodads.Flip;
+using Godoodads.Flip.Core;
+using static GdUnit4.Assertions;
+
+// Brief godooflip §4.4: the book turns through its queue, also while the tree is paused.
+[TestSuite]
+public class FlipBookTurnTests
+{
+    private static SceneTree Tree => (SceneTree)Engine.GetMainLoop();
+
+    private sealed class TextPages : IFlipBookPages
+    {
+        public TextPages(int count) => PageCount = count;
+        public int PageCount { get; }
+        public Control CreatePage(int page) => new Label { Text = $"Page {page}" };
+    }
+
+    private static FlipBook MakeBook(int pages, int start = Spreads.FirstOpen)
+    {
+        var book = AutoFree(new FlipBook
+        {
+            Size = new Vector2(800, 560),
+            StartSpread = start,
+            Style = new FlipBookStyle { TurnDuration = 0.1f },
+        });
+        Tree.Root.AddChild(book);
+        book.Pages = new TextPages(pages);
+        return book;
+    }
+
+    private static async Task Settle(FlipBook book, double timeout = 3)
+    {
+        ulong end = Time.GetTicksMsec() + (ulong)(timeout * 1000);
+        while (book.IsTurning && Time.GetTicksMsec() < end)
+            await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        AssertThat(book.IsTurning).OverrideFailureMessage("the turn did not land").IsFalse();
+    }
+
+    private static PageSlot Slot(FlipBook book, string name) =>
+        book.GetChildren(includeInternal: true).OfType<PageSlot>().Single(s => s.Name == name);
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task A_next_during_a_turn_waits_and_lands()
+    {
+        var book = MakeBook(6);
+        int finished = 0;
+        book.TurnFinished += _ => finished++;
+        AssertThat(book.Next()).IsTrue();
+        AssertThat(book.IsTurning).IsTrue();
+        AssertThat(book.Next()).IsTrue();
+        await Settle(book);
+        AssertThat(finished).IsEqual(2);
+        AssertThat(book.CurrentSpread).IsEqual(3);
+        AssertThat(Slot(book, "LeftSlot").Face).IsEqual(Face.Content(4));
+        AssertThat(Slot(book, "RightSlot").Face).IsEqual(Face.Content(5));
+        AssertThat(Slot(book, "TurningFrontSlot").Active).IsFalse();
+        Tree.Root.RemoveChild(book);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task During_a_turn_the_sheet_is_in_the_air_and_the_next_pages_lie_under_it()
+    {
+        var book = MakeBook(6);
+        book.Next(); // spread 1 → 2: sheet of pages 1 and 2
+        AssertThat(Slot(book, "TurningFrontSlot").Face).IsEqual(Face.Content(1));
+        AssertThat(Slot(book, "TurningBackSlot").Face).IsEqual(Face.Content(2));
+        AssertThat(Slot(book, "LeftSlot").Face).IsEqual(new Face(FaceKind.FrontCoverInside));
+        AssertThat(Slot(book, "RightSlot").Face).IsEqual(Face.Content(3));
+        await Settle(book);
+
+        book.Previous(); // back again: the same sheet, turning the other way
+        AssertThat(Slot(book, "TurningFrontSlot").Face).IsEqual(Face.Content(1));
+        AssertThat(Slot(book, "TurningBackSlot").Face).IsEqual(Face.Content(2));
+        await Settle(book);
+        AssertThat(book.CurrentSpread).IsEqual(1);
+        Tree.Root.RemoveChild(book);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task Turns_run_while_the_tree_is_paused()
+    {
+        var book = MakeBook(4);
+        try
+        {
+            Tree.Paused = true;
+            book.Next();
+            await Settle(book);
+            AssertThat(book.CurrentSpread).IsEqual(2);
+        }
+        finally
+        {
+            Tree.Paused = false;
+            Tree.Root.RemoveChild(book);
+        }
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task Instant_go_to_and_new_pages_keep_the_book_consistent()
+    {
+        var book = MakeBook(10);
+        AssertThat(book.GoToPage(7, animated: false)).IsTrue();
+        await Settle(book);
+        AssertThat(book.CurrentSpread).IsEqual(4);
+        AssertThat(Slot(book, "RightSlot").Face).IsEqual(Face.Content(7));
+
+        book.Pages = new TextPages(3); // the book stays on the nearest spread that still exists
+        AssertThat(book.CurrentSpread).IsEqual(book.Spreads.ClosedBack);
+        book.Pages = new TextPages(0);
+        AssertThat(book.GoToPage(1)).IsFalse();
+        Tree.Root.RemoveChild(book);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
+    public void A_book_outside_the_tree_ignores_calls()
+    {
+        var book = AutoFree(new FlipBook());
+        AssertThat(book.Next()).IsFalse();
+        AssertThat(book.IsTurning).IsFalse();
+    }
+}

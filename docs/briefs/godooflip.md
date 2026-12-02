@@ -71,7 +71,7 @@ tests/godooflip/
 - **Spreads:** spread 0 is the closed front cover. Spread 1 shows the inside front cover and page 1. Spread j shows pages 2j−2 (left) and 2j−1 (right). The last open spread has the inside back cover on the right: with an even N its left side is page N, and with an odd N it is a blank page (the back of page N). That gives ⌈N/2⌉ + 1 open spreads, followed by the closed back cover. Core owns this indexing and tests it.
 - **Content through code:** the game provides pages through an `IFlipBookPages` interface (page count, and `Control CreatePage(int index)`), so it can build pages from its own data (formatted text, drawings). A built-in `FlipBookPageList` resource covers the simple case: a list of `Texture2D` or `PackedScene`.
 - **Paper:** an optional paper texture drawn behind every page, so transparent page content sits on paper.
-- **Four page slots:** `SubViewport`s for left page, right page, turning front and turning back, sized to the page. They redraw **only when their content changes** (`UPDATE_ONCE`). A page can ask for a redraw (`FlipBook.RefreshPage(index)`) or declare itself live (`UPDATE_ALWAYS` while visible).
+- **Four page slots:** `SubViewport`s for left page, right page, turning front and turning back, sized to the page. They redraw **only when their content changes**: for 3 frames after a change, then not at all (decided in M2: a single `UPDATE_ONCE` render caught a page just moved between slots before its text had laid out, and the turning page showed blank paper). A page can ask for a redraw (`FlipBook.RefreshPage(index)`) or declare itself live (`UPDATE_ALWAYS` while visible).
 - Page content gets no input in v1 (§9).
 
 #### 4.2 The turning page
@@ -92,7 +92,7 @@ tests/godooflip/
 
 #### 4.3 Covers
 
-- Covers are **rigid** (k = 0) and slightly larger than the pages (style setting), with their own textures for the outside and the inside.
+- Covers are **rigid** (k = 0) and slightly larger than the pages (style setting), with their own textures for the outside and the inside. A side without a texture is drawn in the style's cover colour.
 - **Closed:** only one cover shows, and the book is centred on it. **Opening** turns the front cover like a page and slides the book so the open spread is centred, in one tween. Closing is the reverse, to the front or the back.
 - A spine strip (colour or texture, width set in the style) shows between the two sides when the book is open.
 
@@ -122,7 +122,7 @@ tests/godooflip/
 ### 6. Known pitfalls
 
 1. **Pause:** a `Tween` created from a node uses that node's process mode: from a `Pausable` node it stops while the tree is paused (§10.4). Tweens are created from the `FlipBook` itself, which defaults to Always.
-2. **`UPDATE_ONCE`:** the property still reads `UPDATE_ONCE` after the render, so it cannot tell whether a slot has rendered. To redraw, set it to `UPDATE_ONCE` again. The slot renders before the next `frame_post_draw` (§10.3). Whether a turn started in the same frame already shows the new content is checked in M2.
+2. **`UPDATE_ONCE`:** the property still reads `UPDATE_ONCE` after the render, so it cannot tell whether a slot has rendered. To redraw, set it to `UPDATE_ONCE` again. The slot renders before the next `frame_post_draw` (§10.3), and the main view already shows the new content in that same frame (checked in M2, `slot_check.tscn`), so a turn can start in the frame its slots are set.
 3. **Fonts and scaling:** page content renders at the `SubViewport`'s size, then the mesh scales it. Text is sharp only if the slot size matches the page's size on screen: at 1:1 it is pixel-identical to drawing it directly (§10.5). The slots follow the book's global scale.
 4. A canvas item is culled by its mesh rectangle, not by where the vertex shader moves it: a page whose rectangle is off screen is not drawn at all (§10.1). The custom rect in §4.2 fixes it.
 5. The winding test from `dFdx(UV)` picks the wrong face in a one-pixel band along the fold, where a triangle straddles it (§10.2). The face choice uses cos φ.
@@ -153,7 +153,7 @@ Automated unless noted:
 - **Turn ends:** at p = 0 the page lies flat on the right, and at p = 1 it lies flat on the left, mirrored, within one pixel at 1080p.
 - **Queue:** any sequence of Next, Previous and Close calls during turns ends on the right spread, with no turn skipped or doubled. The cap drops extra calls.
 - **Spreads:** page index ↔ spread mapping is correct for N = 0, 1, 2 and odd and even N.
-- **No wasted redraws:** with the book at rest, no page slot renders (`UPDATE_ONCE` slots stay idle); after `RefreshPage`, only that slot renders once.
+- **No wasted redraws:** with the book at rest, no page slot renders; after `RefreshPage`, only that slot renders, for 3 frames.
 - **Pause:** with `GetTree().Paused = true`, Next completes a turn and its sound plays. (Engine test for the tween, manual check for the sound.)
 - **No takeover:** with no input actions set, the book handles no input events, and Close leaves the node in the tree.
 - **Look:** curl, front and back, shadow and covers look right in the demo. (Manual check.)

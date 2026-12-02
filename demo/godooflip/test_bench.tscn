@@ -1,8 +1,11 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" uid="uid://1pysm04mohv7" path="res://addons/godooflip/Runtime/FlipBook.cs" id="1_book"]
+[ext_resource type="Script" path="res://demo/godooflip/TestBench.cs" id="2_bench"]
 
 [node name="TestBench" type="Control"]
+script = ExtResource("2_bench")
+process_mode = 3
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -19,15 +22,62 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.16, 0.17, 0.2, 1)
 
-[node name="Center" type="CenterContainer" parent="."]
+[node name="Layout" type="VBoxContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = -16.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="FlipBook" type="Control" parent="Center"]
+[node name="Center" type="CenterContainer" parent="Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="FlipBook" type="Control" parent="Layout/Center"]
+script = ExtResource("1_book")
+unique_name_in_owner = true
 custom_minimum_size = Vector2(800, 560)
 layout_mode = 2
-script = ExtResource("1_book")
+
+[node name="Buttons" type="HBoxContainer" parent="Layout"]
+layout_mode = 2
+alignment = 1
+
+[node name="Back" type="Button" parent="Layout/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Back"
+
+[node name="Next" type="Button" parent="Layout/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Next"
+
+[node name="Open" type="Button" parent="Layout/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Open"
+
+[node name="CloseFront" type="Button" parent="Layout/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Close to front"
+
+[node name="CloseBack" type="Button" parent="Layout/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Close to back"
+
+[node name="Pause" type="CheckButton" parent="Layout/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Pause tree"
+
+[node name="Status" type="Label" parent="Layout/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2

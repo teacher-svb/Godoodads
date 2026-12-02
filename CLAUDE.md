@@ -23,6 +23,8 @@ $GODOT --headless -e --path . --quit-after 200                     # load the ed
 $GODOT --headless --path . res://demo/godooscatter/tools/build_demos.tscn  # rebuild the per-mode demo scenes
 $GODOT --headless --path . res://demo/godoowave/tools/build_demo.tscn       # rebuild the WFC hillside ruin tile set and scenes
 $GODOT --headless --path . res://demo/godoocurves/tools/build_demo.tscn    # rebuild the godoocurves demo scenes (shapes, coaster, outlines)
+$GODOT --path . --resolution 1280x720 res://demo/godooflip/tools/shader_check.tscn  # godooflip shader vs Core; needs a window (exit 1 on failure)
+$GODOT --path . --resolution 1280x720 res://demo/godooflip/tools/slot_check.tscn    # godooflip page slots render only when needed; needs a window
 ```
 
 **Releasing:** merge to main, then push the tag `<addon>-v<version>` on the merge commit, and nothing else. The *Release addon* workflow (`.github/workflows/release-addon.yml`) runs the Core tests (without `Category=Performance`), packages the zip, smoke-tests it in a clean project and publishes the GitHub Release. Do not run `gh release create` yourself: the workflow's publish then fails with "a release with the same tag name already exists". Wait for the run (`gh run watch`) and report its result.

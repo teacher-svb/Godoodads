@@ -7,6 +7,7 @@ These rules apply to every addon in the Godot Editor Tools suite.
 - Godot **4.7+ .NET**, C# targeting `net8.0`. One Godot project (`Godoodads.csproj`) serves as the demo and test project for all addons.
 - Wrap editor-only code (anything that touches `EditorPlugin`, `EditorInterface` or editor controls) in `#if TOOLS`.
 - Godot classes are `partial`. Classes that run inside the editor carry `[Tool]`. A script that is referenced by path (`plugin.cfg`, `.tres`) has a file name that matches its class name.
+- A node script's constructor runs when the script is attached, which can be after a scene has set the node's native properties. Do not set user-facing native properties there (override `_GetMinimumSize` instead of setting Custom Minimum Size). In hand-written `.tscn` files, put `script = ...` first under the node header, as the editor does.
 
 ### Surviving assembly reloads
 
