@@ -95,6 +95,34 @@ public class FlipBookSoundTests
     }
 
     [TestCase]
+    public async Task With_the_tree_paused_the_book_opens_slides_and_plays_its_sound()
+    {
+        // Brief §8 Pause: everything M3 added (cover turn, slide, sound) keeps running while paused.
+        var style = new FlipBookStyle { TurnDuration = 0.05f, CoverOpenSound = Beep(1f), PageTurnSound = Beep(1f) };
+        var book = MakeBook(style, 4, start: 0);
+        try
+        {
+            Tree.Paused = true;
+            AssertThat(book.Offset).IsNotEqual(0f); // closed: centred on the cover
+            book.Next();
+            AssertThat(book.SoundPlayback.IsStreamPlaying(book.LastSoundVoice)).IsTrue();
+            await Settle(book);
+            AssertThat(book.CurrentSpread).IsEqual(1);
+            AssertThat(book.Offset).IsEqual(0f); // the slide ran too
+            AssertThat(Player(book).Playing).IsTrue();
+            book.Next();
+            await Settle(book);
+            AssertThat(book.CurrentSpread).IsEqual(2);
+            AssertThat(book.LastSound).IsEqual(TurnSound.Page);
+        }
+        finally
+        {
+            Tree.Paused = false;
+            Tree.Root.RemoveChild(book);
+        }
+    }
+
+    [TestCase]
     public async Task A_style_without_sounds_plays_nothing()
     {
         var book = MakeBook(new FlipBookStyle { TurnDuration = 0.05f }, 2);
