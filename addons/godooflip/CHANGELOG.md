@@ -2,6 +2,11 @@
 
 All notable changes to godooflip are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] - 2026-12-02
+
+### Fixed
+- No see-through split at the spine while a cover opens or closes. A cover turns on its own edge of the spine, which crosses the spine strip, but the strip only showed while both halves had a board. It now runs from the lying board to the turning cover's edge.
+
 ## [1.0.1] - 2026-12-02
 
 ### Fixed

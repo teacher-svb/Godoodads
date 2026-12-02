@@ -112,10 +112,21 @@ public class PageStackLayoutTests
     [TestCase]
     public async Task The_spine_joins_the_boards_while_both_halves_have_one()
     {
-        var book = MakeBook(Style(spine: 12f), start: 0);
+        var style = Style(spine: 12f);
+        style.TurnDuration = 0.5f; // slow enough to catch the cover mid-way
+        var book = MakeBook(style, start: 0);
         AssertThat(book.SpineRect).IsEqual(new Rect2()); // closed: one half only
-        book.Next(); // the front cover turns: the left half has no board yet
-        AssertThat(book.SpineRect).IsEqual(new Rect2());
+        book.Next(); // the front cover turns on its edge of the spine, which crosses the strip
+        AssertThat(book.SpineRect).IsEqual(new Rect2()); // at the start the hinge is on the right board's edge
+        ulong end = Time.GetTicksMsec() + 2000;
+        while (book.SpineRect.Size.X == 0f && Time.GetTicksMsec() < end)
+            await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        // Mid-turn: the strip reaches from the right board's edge (406) to the hinge, so nothing shows through.
+        var swing = book.SpineRect;
+        AssertThat(swing.End.X).IsEqual(406f);
+        AssertThat(swing.Size.X).IsGreater(0f);
+        AssertThat(swing.Size.X).IsLessEqual(12f);
+        AssertThat(swing.Position.Y).IsEqual(10f);
         await Settle(book);
         // Open: between the boards (6 px each side of the middle), at board height (4 px).
         AssertThat(book.SpineRect).IsEqual(new Rect2(394, 10, 12, 546));
