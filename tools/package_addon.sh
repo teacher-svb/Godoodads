@@ -43,9 +43,13 @@ trap 'rm -rf "$stage"' EXIT
 
 git archive HEAD "addons/$addon" "addons/$common" LICENSE | tar -x -C "$stage"
 
-# The shared WFC solver (and its global resource classes) only ships with addons that use it.
+# The shared WFC solver (and its global resource classes) only ships with addons that use it, and
+# so do the shared files outside it that use it (the GridMapBox gizmo), or the zip would not build.
 if ! grep -rqs "Godoodads\.Common\.Wfc" "$stage/addons/$addon"; then
     rm -rf "$stage/addons/$common/Wfc"
+    grep -rlZ --include='*.cs' "Godoodads\.Common\.Wfc" "$stage/addons/$common" | while IFS= read -r -d '' file; do
+        rm -f "$file" "$file.uid"
+    done
 fi
 cp "$stage/LICENSE" "$stage/addons/$addon/LICENSE"
 cp "$stage/LICENSE" "$stage/addons/$common/LICENSE"

@@ -22,3 +22,6 @@ gdunit4_testadapter_v5/
 addons/godot_mcp/
 # Release packages (tools/package_addon.sh)
 dist/
+
+# Reference material from the board, unclear licence: never commit (godooflip brief §6.6)
+pageflip.rar

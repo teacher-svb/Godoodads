@@ -7,6 +7,7 @@ These rules apply to every addon in the Godot Editor Tools suite.
 - Godot **4.7+ .NET**, C# targeting `net8.0`. One Godot project (`Godoodads.csproj`) serves as the demo and test project for all addons.
 - Wrap editor-only code (anything that touches `EditorPlugin`, `EditorInterface` or editor controls) in `#if TOOLS`.
 - Godot classes are `partial`. Classes that run inside the editor carry `[Tool]`. A script that is referenced by path (`plugin.cfg`, `.tres`) has a file name that matches its class name.
+- A node script's constructor runs when the script is attached, which can be after a scene has set the node's native properties. Do not set user-facing native properties there (override `_GetMinimumSize` instead of setting Custom Minimum Size). In hand-written `.tscn` files, put `script = ...` first under the node header, as the editor does.
 
 ### Surviving assembly reloads
 
@@ -30,6 +31,8 @@ addons/<addon>/
   Resources/   Engine-side data types (settings Resources, presets). Not editor-only.
   Adapters/    Engine glue between Core and Godot objects (Mesh -> SurfaceData, MultiMesh writer). Not editor-only.
   Editor/      EditorPlugin, dialogs, menu integration. Everything inside #if TOOLS.
+  Runtime/     Only in runtime addons (godooflip): nodes that ship in the game build and run in play mode.
+               Not inside #if TOOLS. They must not depend on Editor/ or editor_tools_common/Editor.
 addons/editor_tools_common/
   Editor/      Shared editor UI: ToolDialog, SpatialMenuHook, NodePickerRow, Notify, UndoHelpers.
   Wfc/         The WFC solver shared by godoowave and godoodungeon, with the same Core/,
@@ -40,7 +43,7 @@ addons/editor_tools_common/
 
 Moving a script that saved resources reference breaks files that name it by path only, which is every file `ResourceSaver.Save` writes outside the editor. Keep an empty `[Tool]` subclass at the old path, in a `.Legacy` namespace with a new `.uid` and without `[GlobalClass]`. Remove these classes once no user project needs them: godoowave 1.4.3 and godooscatter 1.3.2 removed the ones from the 1.3.3 move and the renames. A zip only ships `addons/<addon>/` and `addons/editor_tools_common/`, so a kept old folder must be added to `tools/package_addon.sh`.
 
-Namespaces: `Godoodads.Common` for shared code, `Godoodads.Common.Wfc` (with `.Core`, `.Adapters` and `.Editor`) for the shared WFC solver, `Godoodads.<Addon>` for resources, `Godoodads.<Addon>.Core` for pure logic, `Godoodads.<Addon>.Adapters` for engine glue, and `Godoodads.<Addon>.Editor` for editor code.
+Namespaces: `Godoodads.Common` for shared code, `Godoodads.Common.Wfc` (with `.Core`, `.Adapters` and `.Editor`) for the shared WFC solver, `Godoodads.<Addon>` for resources, `Godoodads.<Addon>.Core` for pure logic, `Godoodads.<Addon>.Adapters` for engine glue, and `Godoodads.<Addon>.Editor` for editor code. Runtime nodes use `Godoodads.<Addon>`, so game code needs one `using`.
 
 ## Editor UI pattern
 
