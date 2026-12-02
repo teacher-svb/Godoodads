@@ -131,6 +131,46 @@ public class PageSlotTests
         page.Free();
     }
 
+    // A page laid out before it has a width (an autowrapping Label) first asks for a huge height. Godot grows
+    // the page to that but never shrinks it back, so the slot fits the page again when its minimum changes.
+    [TestCase]
+    [RequireGodotRuntime]
+    public async Task A_page_whose_minimum_size_shrinks_returns_to_the_page_size()
+    {
+        var slot = InTree();
+        slot.SetPageSize(new Vector2I(320, 450));
+        var page = new Control();
+        slot.Show(Face.Content(1), page);
+        await Frames(PageSlot.SettleFrames + 1); // settled: only the signal can fit it now
+        page.CustomMinimumSize = new Vector2(0, 2000);
+        await Frames(2);
+        AssertThat(page.Size).IsEqual(new Vector2(320, 2000)); // the minimum wins while it is larger
+        page.CustomMinimumSize = Vector2.Zero;
+        await Frames(2);
+        AssertThat(page.Size).IsEqual(new Vector2(320, 450));
+
+        // A minimum set before the page entered the tree shrinks without minimum_size_changed: the slot
+        // fits the page again while it settles. Inactive slots don't settle, so this one shows.
+        slot.Active = true;
+        var early = new Control { CustomMinimumSize = new Vector2(0, 2000) };
+        var first = slot.Show(Face.Content(2), early);
+        AssertThat(early.Size).IsEqual(new Vector2(320, 2000));
+        early.CustomMinimumSize = Vector2.Zero;
+        await Frames(PageSlot.SettleFrames + 1);
+        AssertThat(early.Size).IsEqual(new Vector2(320, 450));
+        slot.Show(Face.Content(1), first);
+
+        // Once detached, the slot no longer resizes the page.
+        slot.Detach();
+        Tree.Root.AddChild(page);
+        page.Size = new Vector2(100, 100);
+        page.CustomMinimumSize = new Vector2(0, 50);
+        await Frames(2);
+        AssertThat(page.Size).IsEqual(new Vector2(100, 100));
+        Tree.Root.RemoveChild(page);
+        Done(slot, page, early);
+    }
+
     [TestCase]
     [RequireGodotRuntime]
     public void A_page_is_laid_out_at_the_page_size_and_rendered_at_the_screen_size()

@@ -98,8 +98,24 @@ public partial class PageSlot : SubViewport
             content.Visible = true; // the editor hides pages it does not show (FlipBook's editor view)
             FitContent();
         }
+        if (content != null)
+        {
+            var refit = new Callable(this, MethodName.OnContentMinimumSizeChanged);
+            if (!content.IsConnected(Control.SignalName.MinimumSizeChanged, refit))
+                content.Connect(Control.SignalName.MinimumSizeChanged, refit);
+        }
         Refresh();
         return previous;
+    }
+
+    // Godot grows a Control to its minimum size but never shrinks it back. A page laid out before it has
+    // a width (an autowrapping Label asks for a huge height) would stay that tall, so fit it again.
+    private void OnContentMinimumSizeChanged()
+    {
+        if (!Holds(_content) || _content.Size == (Vector2)LayoutSize)
+            return;
+        FitContent();
+        Refresh();
     }
 
     /// <summary>
@@ -111,6 +127,12 @@ public partial class PageSlot : SubViewport
         var previous = _content;
         _content = null;
         Face = Face.None;
+        if (previous != null && IsInstanceValid(previous))
+        {
+            var refit = new Callable(this, MethodName.OnContentMinimumSizeChanged);
+            if (previous.IsConnected(Control.SignalName.MinimumSizeChanged, refit))
+                previous.Disconnect(Control.SignalName.MinimumSizeChanged, refit);
+        }
         if (!Holds(previous))
             return null;
         RemoveChild(previous);
@@ -157,6 +179,10 @@ public partial class PageSlot : SubViewport
     {
         if (!_active || _settle <= 0)
             return;
+        // A minimum set before the page entered the tree changes without minimum_size_changed, so fit
+        // the page again while its layout settles too.
+        if (Holds(_content) && _content.Size != (Vector2)LayoutSize)
+            FitContent();
         // This runs before the frame is drawn, so the first call follows the first render.
         _settle--;
         if (_settle == 0)

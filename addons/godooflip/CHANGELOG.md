@@ -2,6 +2,11 @@
 
 All notable changes to godooflip are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-12-02
+
+### Fixed
+- A page whose minimum size shrinks after its first layout (autowrapping text laid out before it had a width) now returns to the page size. Before, Godot grew the page to its first, inflated minimum and the slot never fitted it back, so pages could render far taller than the book.
+
 ## [1.0.0] - 2026-12-02
 
 First release. godooflip is a **runtime** addon: its `FlipBook` node ships in your game.
