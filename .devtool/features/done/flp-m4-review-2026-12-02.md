@@ -1,13 +1,13 @@
 ---
 id: "flp-m4-review-2026-12-02"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooflip"
 dueDate: null
 created: "2026-12-02T13:19:48.000Z"
-modified: "2026-12-02T13:33:56.000Z"
-completedAt: null
+modified: "2026-12-02T13:40:20.000Z"
+completedAt: "2026-12-02T13:40:20.000Z"
 labels: ["v1.0.0", "m4", "review"]
 order: "e5"
 ---
@@ -28,3 +28,5 @@ Focus Godot first so it loads the new build. Open `demo/godooflip/journal_demo.t
 - Cards: Opened/Closed signals (done), demo scene, journal content, demo art (review).
 - All art and sounds made in code; no binary files.
 - Tests: Core 645, engine 201 (demo smoke test included); headless loads clean.
+
+- Board approved M4 on 2026-12-02.

@@ -1,13 +1,13 @@
 ---
 id: "flp-m4-demo-scene-2026-12-02"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooflip"
 dueDate: null
 created: "2026-12-02T13:19:48.000Z"
-modified: "2026-12-02T13:33:56.000Z"
-completedAt: null
+modified: "2026-12-02T13:40:20.000Z"
+completedAt: "2026-12-02T13:40:20.000Z"
 labels: ["v1.0.0", "m4", "demo"]
 order: "e2"
 ---
@@ -23,3 +23,5 @@ Brief §7 M4. `demo/godooflip/journal_demo.tscn`: the game is a spinning cube (N
 - Flow: `OpenJournal` shows the panel, pauses the tree and opens the book; `CloseJournal` (or Escape through the book's close action) closes it to the front; the book's `Closed` signal hides the panel and unpauses. A Close while already closed just hides.
 - Engine test `JournalDemoTests`: opening pauses and turns, an added entry becomes the last page while open, closing keeps the panel until the book has closed, then unpauses; the book is never freed. Headless run clean.
 - Screenshots: the cube; the cover opening over the paused game; the open journal.
+
+- Board approved M4 on 2026-12-02.

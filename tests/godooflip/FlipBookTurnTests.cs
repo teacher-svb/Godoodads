@@ -149,6 +149,38 @@ public class FlipBookTurnTests
 
     [TestCase]
     [RequireGodotRuntime]
+    public async Task At_rest_no_slot_renders_and_a_refresh_renders_only_its_page()
+    {
+        // Brief §8 No wasted redraws.
+        var book = MakeBook(6);
+        book.GoToPage(3, animated: false); // spread 2: pages 2 and 3
+        await Settle(book);
+        var slots = book.GetChildren(includeInternal: true).OfType<PageSlot>().ToArray();
+        for (int i = 0; i <= PageSlot.SettleFrames; i++)
+            await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        foreach (var slot in slots)
+            AssertThat(slot.RenderTargetUpdateMode).OverrideFailureMessage($"{slot.Name} at rest").IsEqual(SubViewport.UpdateMode.Disabled);
+
+        book.RefreshPage(3);
+        var right = Slot(book, "RightSlot");
+        AssertThat(right.RenderTargetUpdateMode).IsEqual(SubViewport.UpdateMode.Always);
+        foreach (var slot in slots.Where(s => s != right))
+            AssertThat(slot.RenderTargetUpdateMode).OverrideFailureMessage($"{slot.Name} after refreshing page 3").IsEqual(SubViewport.UpdateMode.Disabled);
+        int frames = 0;
+        while (right.RenderTargetUpdateMode == SubViewport.UpdateMode.Always && frames < 20)
+        {
+            await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+            frames++;
+        }
+        AssertThat(frames).IsEqual(PageSlot.SettleFrames); // 3 frames, then it stops
+        book.RefreshPage(5); // not showing: nothing renders
+        foreach (var slot in slots)
+            AssertThat(slot.RenderTargetUpdateMode).OverrideFailureMessage($"{slot.Name} after refreshing a hidden page").IsEqual(SubViewport.UpdateMode.Disabled);
+        Tree.Root.RemoveChild(book);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void A_book_outside_the_tree_ignores_calls()
     {
         var book = AutoFree(new FlipBook());

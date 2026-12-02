@@ -1,13 +1,13 @@
 ---
 id: "flp-m4-demo-art-2026-12-02"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooflip"
 dueDate: null
 created: "2026-12-02T13:19:48.000Z"
-modified: "2026-12-02T13:33:56.000Z"
-completedAt: null
+modified: "2026-12-02T13:40:20.000Z"
+completedAt: "2026-12-02T13:40:20.000Z"
 labels: ["v1.0.0", "m4", "demo"]
 order: "e4"
 ---
@@ -23,3 +23,5 @@ Board decision: the demo art is generated at load, no binary files (brief §6.6:
 - `DemoSounds.cs`: the bench's sound generator moved here, shared by the bench and the demo.
 - Found by looking: the first marbling was too loud; now a cream ground with blue veins and thin rust lines.
 - No binary files added.
+
+- Board approved M4 on 2026-12-02.
