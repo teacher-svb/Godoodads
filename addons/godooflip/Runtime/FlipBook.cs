@@ -66,6 +66,8 @@ public partial class FlipBook : Control
     private Pile _pileLeft, _pileRight; // what lies on each half right now
     private bool _turningCover;
     private float _offsetFrom, _offsetTo; // the slide at the turn's start and end (equal at rest)
+    private bool _spineSwing; // a cover turning: the spine strip runs from the lying board to its hinge
+    private float _spineHingeFrom, _spineHingeTo, _spineFixed; // x in the book, for _spineSwing
     private float _progress;               // the turn's eased progress, 0 at rest
     private StackEdge _liftFrom, _liftTo;  // the turning sheet's own edge where it lifts off and lands
     private ImageTexture _coverColourTexture;
@@ -512,6 +514,18 @@ public partial class FlipBook : Control
         _spineEdge.Position = new Vector2(strip.Position.X, strip.End.Y);
         _spineEdge.Size = new Vector2(strip.Size.X, board);
         _spineEdge.SetColours(style.CoverEdgeColour, style.CoverEdgeColour);
+        // A cover turns on its own edge of the strip, so its hinge crosses the strip (§4.3). While it turns,
+        // only one half has a board: the strip shows from that board's edge to the hinge, else the book is
+        // see-through there. ApplyProgress follows the hinge.
+        _spineSwing = !spine && _turningCover && book.Spine > 0 && _queue.Active is { Instant: false }
+            && (_pileLeft.Boards >= 1 || _pileRight.Boards >= 1);
+        if (_spineSwing)
+        {
+            float side = _queue.Active.Value.Direction == TurnDirection.Forward ? 1f : -1f;
+            _spineHingeFrom = book.SpineX + side * book.HalfSpine;
+            _spineHingeTo = book.SpineX - side * book.HalfSpine;
+            _spineFixed = book.SpineX + (_pileRight.Boards >= 1 ? book.HalfSpine : -book.HalfSpine);
+        }
         // The turning sheet at the book's base, against the spine; the shader lifts it onto the piles.
         _turning.Position = new Vector2(book.SpineX, _turningCover ? book.CoverTop : book.PageTop);
         _turning.PageSize = _turningCover ? book.CoverSize : page;
@@ -635,6 +649,18 @@ public partial class FlipBook : Control
         _liftTo.Visible = turning && to > 0f && _liftTo.Size.Y > 0f;
         _liftFrom.Modulate = new Color(1, 1, 1, from);
         _liftTo.Modulate = new Color(1, 1, 1, to);
+        if (_spineSwing && turning)
+        {
+            // A rigid cover's hinge moves linearly with progress (flip_bend.gdshaderinc hinge_x, straight curl).
+            float hinge = Mathf.Lerp(_spineHingeFrom, _spineHingeTo, _progress);
+            float left = Math.Min(hinge, _spineFixed), width = Math.Abs(hinge - _spineFixed);
+            _spine.Visible = width > 0f;
+            _spine.Position = new Vector2(left, _spine.Position.Y);
+            _spine.Size = new Vector2(width, _spine.Size.Y);
+            _spineEdge.Visible = _spine.Visible && _spineEdge.Size.Y > 0f;
+            _spineEdge.Position = new Vector2(left, _spineEdge.Position.Y);
+            _spineEdge.Size = new Vector2(width, _spineEdge.Size.Y);
+        }
     }
 
     /// <summary><see cref="Snap"/> for a signed length.</summary>
