@@ -44,6 +44,40 @@ public partial class FlipBookStyle : Resource
 
     public TurnShape Shape => new(PeakBend, RowDelay, Curl, Lift);
 
+    /// <summary>
+    /// Darkening along the spine edge of the turning page while it is in the air (§4.2): from the spine (0)
+    /// to the band's edge (1); the colour's alpha is the darkness. Empty: no spine shadow.
+    /// </summary>
+    [ExportGroup("Shading")]
+    [Export]
+    public Gradient SpineShadow { get; set; } = DefaultSpineShadow();
+
+    /// <summary>Width of the spine shadow band, as a share of the page width.</summary>
+    [Export(PropertyHint.Range, "0,1,0.01")]
+    public float SpineShadowWidth { get; set; } = 0.2f;
+
+    /// <summary>How strongly the curl is lit by its bend (§4.2); 0 is flat.</summary>
+    [Export(PropertyHint.Range, "0,1,0.01")]
+    public float CurlShading { get; set; } = 0.4f;
+
+    /// <summary>Light direction for the curl shading, tilted from the viewer towards the right page.</summary>
+    [Export(PropertyHint.Range, "-80,80,1,radians_as_degrees")]
+    public float LightAngle { get; set; } = Mathf.DegToRad(25);
+
+    /// <summary>Shadow the turning page casts on the resting pages (§4.2); alpha is its strength, 0 turns it off.</summary>
+    [Export]
+    public Color CastShadowColour { get; set; } = new(0, 0, 0, 0.3f);
+
+    /// <summary>How far the cast shadow falls beside the page, per unit of the page's height above the book.</summary>
+    [Export(PropertyHint.Range, "-1,1,0.01")]
+    public float CastShadowOffset { get; set; } = 0.3f;
+
+    public static Gradient DefaultSpineShadow() => new()
+    {
+        Offsets = new[] { 0f, 1f },
+        Colors = new[] { new Color(0, 0, 0, 0.45f), new Color(0, 0, 0, 0) },
+    };
+
     /// <summary>Paper drawn behind every content page, so transparent page content sits on paper (§4.1).</summary>
     [ExportGroup("Paper")]
     [Export]
@@ -71,4 +105,30 @@ public partial class FlipBookStyle : Resource
 
     [Export]
     public Color CoverColour { get; set; } = DefaultCoverColour;
+
+    /// <summary>Played when a page turns (§4.5). The addon ships no sounds; empty plays nothing.</summary>
+    [ExportGroup("Sounds")]
+    [Export]
+    public AudioStream PageTurnSound { get; set; }
+
+    /// <summary>Played when a turn leaves the closed front or back cover.</summary>
+    [Export]
+    public AudioStream CoverOpenSound { get; set; }
+
+    /// <summary>Played when a turn closes the book.</summary>
+    [Export]
+    public AudioStream CoverCloseSound { get; set; }
+
+    /// <summary>Audio bus the book plays on.</summary>
+    [Export]
+    public StringName SoundBus { get; set; } = "Master";
+
+    /// <summary>The stream for <paramref name="sound"/>, or null.</summary>
+    public AudioStream Stream(TurnSound sound) => sound switch
+    {
+        TurnSound.Page => PageTurnSound,
+        TurnSound.CoverOpen => CoverOpenSound,
+        TurnSound.CoverClose => CoverCloseSound,
+        _ => null,
+    };
 }

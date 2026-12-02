@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" uid="uid://1pysm04mohv7" path="res://addons/godooflip/Runtime/FlipBook.cs" id="1_book"]
 [ext_resource type="Script" path="res://demo/godooflip/TestBench.cs" id="2_bench"]
+[ext_resource type="Script" path="res://demo/godooflip/Sketch.cs" id="3_sketch"]
 
 [node name="TestBench" type="Control"]
 script = ExtResource("2_bench")
@@ -43,6 +44,155 @@ script = ExtResource("1_book")
 unique_name_in_owner = true
 custom_minimum_size = Vector2(800, 560)
 layout_mode = 2
+NextAction = &"ui_right"
+PreviousAction = &"ui_left"
+CloseAction = &"ui_cancel"
+
+[node name="Day1" type="MarginContainer" parent="Layout/Center/FlipBook"]
+visible = false
+layout_mode = 0
+mouse_filter = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 32
+
+[node name="Text" type="RichTextLabel" parent="Layout/Center/FlipBook/Day1"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/default_color = Color(0.18, 0.14, 0.1, 1)
+theme_override_constants/line_separation = 6
+theme_override_font_sizes/normal_font_size = 20
+theme_override_font_sizes/bold_font_size = 20
+theme_override_font_sizes/italics_font_size = 20
+bbcode_enabled = true
+text = "[b]Day 1.[/b] We left the harbour at first light. The [i]cartographer[/i] insists the river bends north.
+
+[right][i]1[/i][/right]"
+scroll_active = false
+
+[node name="Day2" type="MarginContainer" parent="Layout/Center/FlipBook"]
+visible = false
+layout_mode = 0
+mouse_filter = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 32
+
+[node name="Text" type="RichTextLabel" parent="Layout/Center/FlipBook/Day2"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/default_color = Color(0.18, 0.14, 0.1, 1)
+theme_override_constants/line_separation = 6
+theme_override_font_sizes/normal_font_size = 20
+theme_override_font_sizes/bold_font_size = 20
+theme_override_font_sizes/italics_font_size = 20
+bbcode_enabled = true
+text = "[b]Day 2.[/b] Rain. The ledger is damp; I copy the numbers again.
+
+[color=#7a2a20]Supplies: 14 days.[/color]
+
+[right][i]2[/i][/right]"
+scroll_active = false
+
+[node name="Day3" type="Control" parent="Layout/Center/FlipBook"]
+script = ExtResource("3_sketch")
+visible = false
+layout_mode = 0
+mouse_filter = 2
+
+[node name="Day4" type="MarginContainer" parent="Layout/Center/FlipBook"]
+visible = false
+layout_mode = 0
+mouse_filter = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 32
+
+[node name="Text" type="RichTextLabel" parent="Layout/Center/FlipBook/Day4"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/default_color = Color(0.18, 0.14, 0.1, 1)
+theme_override_constants/line_separation = 6
+theme_override_font_sizes/normal_font_size = 20
+theme_override_font_sizes/bold_font_size = 20
+theme_override_font_sizes/italics_font_size = 20
+bbcode_enabled = true
+text = "[b]Day 4.[/b] The bridge on the old map is gone. We go round by the mill.
+
+[right][i]4[/i][/right]"
+scroll_active = false
+
+[node name="Day5" type="MarginContainer" parent="Layout/Center/FlipBook"]
+visible = false
+layout_mode = 0
+mouse_filter = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 32
+
+[node name="Text" type="RichTextLabel" parent="Layout/Center/FlipBook/Day5"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/default_color = Color(0.18, 0.14, 0.1, 1)
+theme_override_constants/line_separation = 6
+theme_override_font_sizes/normal_font_size = 20
+theme_override_font_sizes/bold_font_size = 20
+theme_override_font_sizes/italics_font_size = 20
+bbcode_enabled = true
+text = "[b]Day 5.[/b] [u]Found[/u]: a stone marked with three lines. The guide will not touch it.
+
+[right][i]5[/i][/right]"
+scroll_active = false
+
+[node name="Day6" type="MarginContainer" parent="Layout/Center/FlipBook"]
+visible = false
+layout_mode = 0
+mouse_filter = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 32
+
+[node name="Text" type="RichTextLabel" parent="Layout/Center/FlipBook/Day6"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/default_color = Color(0.18, 0.14, 0.1, 1)
+theme_override_constants/line_separation = 6
+theme_override_font_sizes/normal_font_size = 20
+theme_override_font_sizes/bold_font_size = 20
+theme_override_font_sizes/italics_font_size = 20
+bbcode_enabled = true
+text = "[b]Day 6.[/b] Fast clicking test: every page should land, none skipped.
+
+[right][i]6[/i][/right]"
+scroll_active = false
+
+[node name="Day7" type="MarginContainer" parent="Layout/Center/FlipBook"]
+visible = false
+layout_mode = 0
+mouse_filter = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 32
+
+[node name="Text" type="RichTextLabel" parent="Layout/Center/FlipBook/Day7"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/default_color = Color(0.18, 0.14, 0.1, 1)
+theme_override_constants/line_separation = 6
+theme_override_font_sizes/normal_font_size = 20
+theme_override_font_sizes/bold_font_size = 20
+theme_override_font_sizes/italics_font_size = 20
+bbcode_enabled = true
+text = "[b]Day 7.[/b] The last page. An odd page count leaves a blank facing the back cover.
+
+[right][i]7[/i][/right]"
+scroll_active = false
 
 [node name="Buttons" type="HBoxContainer" parent="Layout"]
 layout_mode = 2
@@ -51,31 +201,37 @@ alignment = 1
 [node name="Back" type="Button" parent="Layout/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 text = "Back"
 
 [node name="Next" type="Button" parent="Layout/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 text = "Next"
 
 [node name="Open" type="Button" parent="Layout/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 text = "Open"
 
 [node name="CloseFront" type="Button" parent="Layout/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 text = "Close to front"
 
 [node name="CloseBack" type="Button" parent="Layout/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 text = "Close to back"
 
 [node name="Pause" type="CheckButton" parent="Layout/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
+focus_mode = 0
 text = "Pause tree"
 
 [node name="Status" type="Label" parent="Layout/Buttons"]

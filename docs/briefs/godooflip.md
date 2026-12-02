@@ -29,7 +29,7 @@ What does not fit a game that already has its own UI:
 
 ### 2. Goal
 
-Deliver a C# runtime addon with a `FlipBook` Control. A game places it in its own UI, gives it page content through code, and calls `Next()`, `Previous()` and `Close()`. The book turns curled pages with a front and back, has rigid covers that open and close, darkens the page near the spine during a turn, and plays optional sounds. It works while the tree is paused and never takes over the camera, the input or the scene.
+Deliver a C# runtime addon with a `FlipBook` Control. A game places it in its own UI, gives it its pages as child nodes, and calls `Next()`, `Previous()` and `Close()`. The book turns curled pages with a front and back, has rigid covers that open and close, darkens the page near the spine during a turn, and plays optional sounds. It works while the tree is paused and never takes over the camera, the input or the scene.
 
 ---
 
@@ -69,7 +69,9 @@ tests/godooflip/
 
 - A book has a **front cover** (outside and inside), **content pages** 1..N, and a **back cover** (inside and outside).
 - **Spreads:** spread 0 is the closed front cover. Spread 1 shows the inside front cover and page 1. Spread j shows pages 2j−2 (left) and 2j−1 (right). The last open spread has the inside back cover on the right: with an even N its left side is page N, and with an odd N it is a blank page (the back of page N). That gives ⌈N/2⌉ + 1 open spreads, followed by the closed back cover. Core owns this indexing and tests it.
-- **Content through code:** the game provides pages through an `IFlipBookPages` interface (page count, and `Control CreatePage(int index)`), so it can build pages from its own data (formatted text, drawings). A built-in `FlipBookPageList` resource covers the simple case: a list of `Texture2D` or `PackedScene`.
+- **Pages are child nodes** (decided at the M2 review, replacing an `IFlipBookPages` interface and a `FlipBookPageList` resource): the book's child Controls are content pages 1..N in tree order; other child nodes are not pages. A game that builds pages from its own data (formatted text, drawings) adds child Controls in code; a Control added at run time becomes the last page, and `RemovePage` takes one out without freeing it. `PageCount` and `GetPage(int)` read them.
+- **Pages live the whole time:** at run time the book parks its pages under a hidden internal holder and moves a page into a page slot while it shows, so a page keeps its state between turns. Its node path changes at run time; hold references, not paths.
+- **Editor view:** only the page selected in the Scene tree (or a node inside it) shows, at its place on the open book (odd pages right, even left); the others are hidden, as TabContainer hides its tabs.
 - **Paper:** an optional paper texture drawn behind every page, so transparent page content sits on paper.
 - **Four page slots:** `SubViewport`s for left page, right page, turning front and turning back, sized to the page. They redraw **only when their content changes**: for 3 frames after a change, then not at all (decided in M2: a single `UPDATE_ONCE` render caught a page just moved between slots before its text had laid out, and the turning page showed blank paper). A page can ask for a redraw (`FlipBook.RefreshPage(index)`) or declare itself live (`UPDATE_ALWAYS` while visible).
 - Page content gets no input in v1 (§9).
@@ -88,6 +90,8 @@ tests/godooflip/
 - **Bounds:** the page mesh's canvas item gets a custom rect covering the whole book area, because Godot culls a canvas item by its mesh rectangle, not by where the vertex shader moves it (§10.1).
 - **Fold order:** where a curled row folds over itself on screen, its outer part is nearer the viewer and must be drawn on top. Triangles in order of increasing u within a row give that; the order between rows with different delays is checked by eye in M2.
 - **Spine shadow:** the fragment shader darkens a band near the spine, using a gradient set in the style, while the page is in the air (strongest at p = 0.5, none at rest).
+- **Curl shading** (added at the start of M3): the turning page is lit by its bend. Its surface normal in the turning plane is (−sin φ, cos φ); with a light direction L tilted by an angle α from the viewer, brightness = 1 + strength·(|n·L| − cos α) on both faces, relative to a flat page, so a landed page matches the resting pages at any α (a page standing up darkens, one tilted towards the light brightens). Style: strength and light angle.
+- **Cast shadow** (added at the start of M3): the turning page casts a soft shadow onto the resting pages. A second grid mesh, drawn between the resting pages and the turning page, runs the same bend but puts each point on the book at x + offset·z on its row (no lift), with an alpha that grows with z. It is clipped to the pages under the sheet (one half on a cover turn), and points past the fold where a row's shadow turns back on itself stay at the fold, so it never darkens twice. Style: shadow colour (its alpha is the strength) and offset.
 - **Draw order:** the turning page is drawn above both resting pages. The pages under it already show the next spread's content during the turn.
 
 #### 4.3 Covers
@@ -138,7 +142,7 @@ Each milestone ends with a board review. Cards use the epic `godooflip` with the
 |---|---|---|
 | M0 | Foundations | §10 checks, addon skeleton (plugin, `FlipBook` node that draws a placeholder), `Runtime/` note in CONVENTIONS.md, `pageflip.rar` kept out of git |
 | M1 | Core | Bend curve with its k → 0 limit, row delay, front/back sign, spread indexing, turn queue; all unit-tested |
-| M2 | Turning page | Grid mesh, vertex and fragment shader, the four page slots with redraw-on-change, `IFlipBookPages` and `FlipBookPageList`, Next and Previous with the queue |
+| M2 | Turning page | Grid mesh, vertex and fragment shader, the four page slots with redraw-on-change, pages as child nodes, Next and Previous with the queue |
 | M3 | Covers and polish | Rigid covers, open and close with centring, spine strip, spine shadow, sounds, optional input actions, pause behaviour |
 | M4 | Demo | A journal in a paused-tree reading panel: text pages built in code, an image page, covers, Next, Back and Close buttons. **Board check on result quality** |
 | M5 | Release | Acceptance pass, README with screenshots or GIF, CHANGELOG, version 1.0.0, delete `pageflip.rar` |

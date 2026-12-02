@@ -14,7 +14,7 @@ namespace Godoodads.Flip;
 /// <item>active with a live page (a Control in the group <see cref="LiveGroup"/>): every frame.</item>
 /// </list>
 /// The book owns the page Controls: the slot attaches and detaches them but never frees them, so a page
-/// can move from the turning slot to a resting one with its state.
+/// keeps its state as it moves between slots and the book's holder.
 /// </summary>
 public partial class PageSlot : SubViewport
 {
@@ -79,16 +79,23 @@ public partial class PageSlot : SubViewport
         Refresh();
     }
 
-    /// <summary>Shows <paramref name="content"/> (null for an empty slot) and returns the Control it showed before, detached.</summary>
+    /// <summary>
+    /// Shows <paramref name="content"/> (null for an empty slot) and returns the Control it showed before,
+    /// detached. Take a page off the slot (move it elsewhere) before this: detaching clears its scene owner.
+    /// </summary>
     public Control Show(Face face, Control content)
     {
-        var previous = Detach();
+        var previous = content != null && Holds(_content) && _content == content ? null : Detach();
         Face = face;
         _content = content;
-        if (content != null)
+        if (content != null && content.GetParent() != this)
         {
-            content.GetParent()?.RemoveChild(content);
-            AddChild(content);
+            // Reparent keeps the page's scene owner and unique names; a remove and add would clear them.
+            if (content.GetParent() == null)
+                AddChild(content);
+            else
+                content.Reparent(this, keepGlobalTransform: false);
+            content.Visible = true; // the editor hides pages it does not show (FlipBook's editor view)
             FitContent();
         }
         Refresh();

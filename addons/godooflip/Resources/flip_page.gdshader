@@ -1,54 +1,46 @@
-// godooflip: the turning page (brief godooflip §4.2).
-// The vertex step copies Core/PageBend.cs exactly; that class and its tests are the reference.
-// A row leaves the spine at angle theta0 and bends at rate k: phi(s) = theta0 + k*s, a circular arc,
-// written with sin(b)/b and (1 - cos b)/b for b = k*s so there is no division by k.
+// godooflip: the turning page (brief godooflip §4.2). The bend is in flip_bend.gdshaderinc.
 shader_type canvas_item;
+
+#include "res://addons/godooflip/Resources/flip_bend.gdshaderinc"
 
 uniform sampler2D front_texture : source_color, filter_linear, repeat_disable;
 uniform sampler2D back_texture : source_color, filter_linear, repeat_disable;
-uniform vec2 page_size = vec2(400.0, 560.0);
-uniform float progress : hint_range(0.0, 1.0) = 0.0;
-uniform bool backward = false;
-uniform float peak_bend = 1.2;  // TurnShape.PeakBend, radians over the page width at mid-turn
-uniform float row_delay = 0.3;  // TurnShape.RowDelay, clamped to 0.9
-uniform int curl = 0;           // CurlMode: 0 top first, 1 bottom first, 2 straight
 uniform float lift = 0.15;      // TurnShape.Lift
 
+// Shading (brief §4.2). All off by default; FlipBook sets them from FlipBookStyle.
+uniform sampler2D spine_shadow : source_color, filter_linear, repeat_disable; // spine (0) to band edge (1), alpha = darkness
+uniform float spine_shadow_width = 0.0; // share of the page width; 0 turns it off
+uniform float curl_shading = 0.0;       // strength
+uniform float light_angle = 0.0;        // radians from the viewer, towards the right page
+
 varying float cos_phi;
-
-float sinc(float x) {
-	return abs(x) < 1e-3 ? 1.0 - x * x / 6.0 : sin(x) / x;
-}
-
-// PageBend.RowProgress
-float row_progress(float p, float row) {
-	if (curl == 2) {
-		return clamp(p, 0.0, 1.0);
-	}
-	float delay = clamp(row_delay, 0.0, 0.9);
-	float lag = curl == 0 ? row : 1.0 - row;
-	return clamp((p - delay * lag) / (1.0 - delay), 0.0, 1.0);
-}
+varying float sin_phi;
+varying float air; // sin(pi * row progress): 0 at rest, 1 mid-turn
 
 void vertex() {
-	// PageBend.Project
-	float r = row_progress(progress, UV.y);
-	float bend = peak_bend * sin(PI * r) / page_size.x;   // PageBend.Pose
-	float theta0 = backward ? PI * (1.0 - r) : PI * r;
-	float k = backward ? bend : -bend;
-	float s = UV.x * page_size.x;
-	float b = k * s;                                       // PageBend.Point
-	float sb = sinc(b);
-	float versine = sin(b * 0.5) * sinc(b * 0.5);
-	float c = cos(theta0);
-	float n = sin(theta0);
-	vec2 xz = s * vec2(c * sb - n * versine, c * versine + n * sb);
+	float phi, r;
+	vec2 xz = bend(UV, phi, r);
 	VERTEX = vec2(xz.x, UV.y * page_size.y - lift * xz.y);
-	cos_phi = cos(theta0 + b);
+	cos_phi = cos(phi);
+	sin_phi = sin(phi);
+	air = sin(PI * r);
 }
 
 void fragment() {
-	COLOR = cos_phi > 0.0
+	vec4 colour = cos_phi > 0.0
 		? texture(front_texture, UV)
 		: texture(back_texture, vec2(1.0 - UV.x, UV.y));
+
+	// Curl shading: the surface normal in the turning plane is (-sin phi, cos phi), the light comes from
+	// light_angle off the viewer. Relative to a flat page, so a landed page matches the resting ones.
+	vec2 normal = vec2(-sin_phi, cos_phi);
+	vec2 light = vec2(sin(light_angle), cos(light_angle));
+	colour.rgb *= max(1.0 + curl_shading * (abs(dot(normal, light)) - abs(light.y)), 0.0);
+
+	// Spine shadow: a band along the spine edge (UV.x = 0 on both faces) while the page is in the air.
+	if (spine_shadow_width > 0.0 && UV.x < spine_shadow_width) {
+		vec4 shade = texture(spine_shadow, vec2(UV.x / spine_shadow_width, 0.5));
+		colour.rgb = mix(colour.rgb, shade.rgb, shade.a * air);
+	}
+	COLOR = colour;
 }

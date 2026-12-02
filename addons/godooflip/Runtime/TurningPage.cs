@@ -5,22 +5,30 @@ namespace Godoodads.Flip;
 
 /// <summary>
 /// The page in the air (brief godooflip §4.2): a <see cref="PageGrid"/> mesh moved by
-/// <c>flip_page.gdshader</c>. Its position is the top of the spine. The book sets the textures, the
-/// shape and the progress; this node only forwards them to the shader.
+/// <c>flip_page.gdshader</c>, with its cast shadow, the same mesh moved by <c>flip_shadow.gdshader</c>,
+/// drawn behind it. Its position is the top of the spine. The book sets the textures, the shape, the
+/// shading and the progress; this node only forwards them to the shaders.
 /// </summary>
 public partial class TurningPage : MeshInstance2D
 {
     public const string ShaderPath = "res://addons/godooflip/Resources/flip_page.gdshader";
+    public const string ShadowShaderPath = "res://addons/godooflip/Resources/flip_shadow.gdshader";
 
     /// <summary>Margin around the book for the canvas rect, in page sizes: the lifted page rises above it.</summary>
     private const float CullMargin = 1f;
 
     private readonly ShaderMaterial _material = new() { Shader = GD.Load<Shader>(ShaderPath) };
+    private readonly GradientTexture1D _spineShadow = new() { Width = 64 };
+    private readonly ShaderMaterial _shadowMaterial = new() { Shader = GD.Load<Shader>(ShadowShaderPath) };
+    private readonly MeshInstance2D _shadow;
     private Vector2 _pageSize = new(400, 560);
 
     public TurningPage()
     {
         Material = _material;
+        // Behind the page, but in its z index: above the resting pages.
+        _shadow = new MeshInstance2D { Name = "Shadow", Material = _shadowMaterial, ShowBehindParent = true, Visible = false };
+        AddChild(_shadow, @internal: InternalMode.Back);
         Build(PageGrid.DefaultColumns, PageGrid.DefaultRows);
     }
 
@@ -39,6 +47,7 @@ public partial class TurningPage : MeshInstance2D
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         Mesh = mesh;
+        _shadow.Mesh = mesh;
     }
 
     public Vector2 PageSize
@@ -47,7 +56,7 @@ public partial class TurningPage : MeshInstance2D
         set
         {
             _pageSize = value;
-            _material.SetShaderParameter("page_size", value);
+            SetBoth("page_size", value);
             UpdateCullRect();
         }
     }
@@ -55,21 +64,56 @@ public partial class TurningPage : MeshInstance2D
     public float Progress
     {
         get => _material.GetShaderParameter("progress").AsSingle();
-        set => _material.SetShaderParameter("progress", value);
+        set => SetBoth("progress", value);
     }
 
     public TurnDirection Direction
     {
         get => _material.GetShaderParameter("backward").AsBool() ? TurnDirection.Backward : TurnDirection.Forward;
-        set => _material.SetShaderParameter("backward", value == TurnDirection.Backward);
+        set => SetBoth("backward", value == TurnDirection.Backward);
     }
 
     public void SetShape(TurnShape shape)
     {
-        _material.SetShaderParameter("peak_bend", shape.PeakBend);
-        _material.SetShaderParameter("row_delay", shape.RowDelay);
-        _material.SetShaderParameter("curl", (int)shape.Curl);
+        SetBoth("peak_bend", shape.PeakBend);
+        SetBoth("row_delay", shape.RowDelay);
+        SetBoth("curl", (int)shape.Curl);
         _material.SetShaderParameter("lift", shape.Lift);
+    }
+
+    /// <summary>
+    /// Spine shadow and curl shading (§4.2). A null gradient or a zero width turns the spine shadow off;
+    /// a zero <paramref name="curlShading"/> turns the curl shading off.
+    /// </summary>
+    public void SetShading(Gradient spineShadow, float spineShadowWidth, float curlShading, float lightAngle)
+    {
+        bool spine = spineShadow != null && spineShadowWidth > 0;
+        _spineShadow.Gradient = spineShadow;
+        _material.SetShaderParameter("spine_shadow", spine ? _spineShadow : null);
+        _material.SetShaderParameter("spine_shadow_width", spine ? spineShadowWidth : 0f);
+        _material.SetShaderParameter("curl_shading", curlShading);
+        _material.SetShaderParameter("light_angle", lightAngle);
+    }
+
+    /// <summary>The shadow cast on the resting pages; a colour with alpha 0 turns it off.</summary>
+    public void SetCastShadow(Color colour, float offset)
+    {
+        _shadowMaterial.SetShaderParameter("shadow_colour", colour);
+        _shadowMaterial.SetShaderParameter("shadow_offset", offset);
+        _shadow.Visible = colour.A > 0;
+    }
+
+    /// <summary>
+    /// The pages under the sheet, in page widths from the spine (−1 to 1 for an open spread; 0 on the side
+    /// with no page), so the cast shadow never falls beside the book.
+    /// </summary>
+    public void SetShadowExtent(float left, float right) =>
+        _shadowMaterial.SetShaderParameter("book_extent", new Vector2(left, right));
+
+    private void SetBoth(StringName name, Variant value)
+    {
+        _material.SetShaderParameter(name, value);
+        _shadowMaterial.SetShaderParameter(name, value);
     }
 
     public void SetFaces(Texture2D front, Texture2D back)
@@ -95,5 +139,6 @@ public partial class TurningPage : MeshInstance2D
         var margin = _pageSize * CullMargin;
         var rect = new Rect2(-_pageSize.X - margin.X, -margin.Y, 2 * _pageSize.X + 2 * margin.X, _pageSize.Y + 2 * margin.Y);
         RenderingServer.CanvasItemSetCustomRect(GetCanvasItem(), true, rect);
+        RenderingServer.CanvasItemSetCustomRect(_shadow.GetCanvasItem(), true, rect);
     }
 }

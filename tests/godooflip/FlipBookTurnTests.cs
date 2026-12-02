@@ -15,13 +15,6 @@ public class FlipBookTurnTests
 {
     private static SceneTree Tree => (SceneTree)Engine.GetMainLoop();
 
-    private sealed class TextPages : IFlipBookPages
-    {
-        public TextPages(int count) => PageCount = count;
-        public int PageCount { get; }
-        public Control CreatePage(int page) => new Label { Text = $"Page {page}" };
-    }
-
     private static FlipBook MakeBook(int pages, int start = Spreads.FirstOpen)
     {
         var book = AutoFree(new FlipBook
@@ -30,8 +23,9 @@ public class FlipBookTurnTests
             StartSpread = start,
             Style = new FlipBookStyle { TurnDuration = 0.1f },
         });
+        for (int i = 1; i <= pages; i++)
+            book.AddChild(new Label { Name = $"Page{i}", Text = $"Page {i}" });
         Tree.Root.AddChild(book);
-        book.Pages = new TextPages(pages);
         return book;
     }
 
@@ -41,6 +35,13 @@ public class FlipBookTurnTests
         while (book.IsTurning && Time.GetTicksMsec() < end)
             await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
         AssertThat(book.IsTurning).OverrideFailureMessage("the turn did not land").IsFalse();
+    }
+
+    private static void RemoveAndFree(FlipBook book, int page)
+    {
+        var control = book.GetPage(page);
+        AssertThat(book.RemovePage(control)).IsTrue();
+        control.Free();
     }
 
     private static PageSlot Slot(FlipBook book, string name) =>
@@ -114,9 +115,11 @@ public class FlipBookTurnTests
         AssertThat(book.CurrentSpread).IsEqual(4);
         AssertThat(Slot(book, "RightSlot").Face).IsEqual(Face.Content(7));
 
-        book.Pages = new TextPages(3); // the book stays on the nearest spread that still exists
+        while (book.PageCount > 3) // the book stays on the nearest spread that still exists
+            RemoveAndFree(book, book.PageCount);
         AssertThat(book.CurrentSpread).IsEqual(book.Spreads.ClosedBack);
-        book.Pages = new TextPages(0);
+        while (book.PageCount > 0)
+            RemoveAndFree(book, 1);
         AssertThat(book.GoToPage(1)).IsFalse();
         Tree.Root.RemoveChild(book);
     }
