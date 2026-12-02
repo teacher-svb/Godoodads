@@ -10,7 +10,7 @@ A suite of independent editor addons for Godot 4.7+ (.NET / C#). Each addon live
 | godoowave (WFC Generator) | `addons/godoowave/` | 1.6.0, see its [README](addons/godoowave/README.md) | [docs/briefs/godoowave.md](docs/briefs/godoowave.md) |
 | godoodungeon (Dungeon Generator) | `addons/godoodungeon/` | 1.3.1, see its [README](addons/godoodungeon/README.md) | [docs/briefs/dungeon_generator.md](docs/briefs/dungeon_generator.md) |
 | godoocurves | `addons/godoocurves/` | 1.0.0, see its [README](addons/godoocurves/README.md) | [docs/briefs/godoocurves.md](docs/briefs/godoocurves.md) |
-| godooflip (runtime page-flip book) | `addons/godooflip/` | 1.0.0, see its [README](addons/godooflip/README.md) | [docs/briefs/godooflip.md](docs/briefs/godooflip.md) |
+| godooflip (runtime page-flip book) | `addons/godooflip/` | 1.0.1, see its [README](addons/godooflip/README.md) | [docs/briefs/godooflip.md](docs/briefs/godooflip.md) |
 
 ## Install an addon
 
