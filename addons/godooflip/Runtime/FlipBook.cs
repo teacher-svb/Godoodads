@@ -38,6 +38,14 @@ public partial class FlipBook : Control
     [Signal]
     public delegate void TurnFinishedEventHandler(int spread);
 
+    /// <summary>A turn landed on an open spread from a closed one (§4.4).</summary>
+    [Signal]
+    public delegate void OpenedEventHandler();
+
+    /// <summary>A turn landed on a closed spread: on the front cover, or on the back when <c>toFront</c> is false (§4.4).</summary>
+    [Signal]
+    public delegate void ClosedEventHandler(bool toFront);
+
     /// <summary>The close input action was pressed (§4.4). The book runs its close animation; it never frees itself.</summary>
     [Signal]
     public delegate void CloseRequestedEventHandler();
@@ -464,7 +472,8 @@ public partial class FlipBook : Control
             return;
         _tween?.Kill();
         _tween = null;
-        int? landed = _queue?.Active?.To;
+        var landing = _queue?.Active;
+        int? landed = landing?.To;
         var style = EffectiveStyle;
         _cache.Reset(pages); // parks the pages first: detaching them would clear their owner
         foreach (var slot in Slots())
@@ -474,8 +483,8 @@ public partial class FlipBook : Control
         _queue = new TurnQueue(spreads, spread);
         _turning.Build(Math.Max(style.GridColumns, 1), Math.Max(style.GridRows, 1));
         Rest(); // lays the book out on its stacks
-        if (landed != null)
-            EmitSignal(SignalName.TurnFinished, _queue.Current);
+        if (landing is { } turn)
+            Landed(turn.From, _queue.Current);
     }
 
     private void Layout()
@@ -728,10 +737,24 @@ public partial class FlipBook : Control
     private void FinishTurn()
     {
         _tween = null;
+        int from = _queue.Active?.From ?? _queue.Current;
         _queue.Finish();
         Rest();
-        EmitSignal(SignalName.TurnFinished, _queue.Current);
+        Landed(from, _queue.Current);
         StartNextTurn();
+    }
+
+    /// <summary>Signals a landing: <see cref="TurnFinished"/>, and <see cref="Opened"/> or <see cref="Closed"/> when it opened or closed the book.</summary>
+    private void Landed(int from, int to)
+    {
+        EmitSignal(SignalName.TurnFinished, to);
+        var spreads = _queue.Spreads;
+        bool wasClosed = spreads.IsValid(from) && spreads.IsClosed(from);
+        bool isClosed = spreads.IsClosed(to);
+        if (wasClosed && !isClosed)
+            EmitSignal(SignalName.Opened);
+        else if (!wasClosed && isClosed)
+            EmitSignal(SignalName.Closed, to == Spreads.ClosedFront);
     }
 
     // ---- Editor placeholder -----------------------------------------------------------------
