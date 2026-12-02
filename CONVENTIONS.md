@@ -30,6 +30,8 @@ addons/<addon>/
   Resources/   Engine-side data types (settings Resources, presets). Not editor-only.
   Adapters/    Engine glue between Core and Godot objects (Mesh -> SurfaceData, MultiMesh writer). Not editor-only.
   Editor/      EditorPlugin, dialogs, menu integration. Everything inside #if TOOLS.
+  Runtime/     Only in runtime addons (godooflip): nodes that ship in the game build and run in play mode.
+               Not inside #if TOOLS. They must not depend on Editor/ or editor_tools_common/Editor.
 addons/editor_tools_common/
   Editor/      Shared editor UI: ToolDialog, SpatialMenuHook, NodePickerRow, Notify, UndoHelpers.
   Wfc/         The WFC solver shared by godoowave and godoodungeon, with the same Core/,
@@ -40,7 +42,7 @@ addons/editor_tools_common/
 
 Moving a script that saved resources reference breaks files that name it by path only, which is every file `ResourceSaver.Save` writes outside the editor. Keep an empty `[Tool]` subclass at the old path, in a `.Legacy` namespace with a new `.uid` and without `[GlobalClass]`. Remove these classes once no user project needs them: godoowave 1.4.3 and godooscatter 1.3.2 removed the ones from the 1.3.3 move and the renames. A zip only ships `addons/<addon>/` and `addons/editor_tools_common/`, so a kept old folder must be added to `tools/package_addon.sh`.
 
-Namespaces: `Godoodads.Common` for shared code, `Godoodads.Common.Wfc` (with `.Core`, `.Adapters` and `.Editor`) for the shared WFC solver, `Godoodads.<Addon>` for resources, `Godoodads.<Addon>.Core` for pure logic, `Godoodads.<Addon>.Adapters` for engine glue, and `Godoodads.<Addon>.Editor` for editor code.
+Namespaces: `Godoodads.Common` for shared code, `Godoodads.Common.Wfc` (with `.Core`, `.Adapters` and `.Editor`) for the shared WFC solver, `Godoodads.<Addon>` for resources, `Godoodads.<Addon>.Core` for pure logic, `Godoodads.<Addon>.Adapters` for engine glue, and `Godoodads.<Addon>.Editor` for editor code. Runtime nodes use `Godoodads.<Addon>`, so game code needs one `using`.
 
 ## Editor UI pattern
 
