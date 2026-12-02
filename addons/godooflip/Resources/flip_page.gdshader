@@ -23,7 +23,7 @@ void vertex() {
 	vec2 xz = bend(UV, phi, r);
 	// Lifts off the top of one stack and lands on the other (brief §4.1 Thickness).
 	float stack = mix(stack_from_to.x, stack_from_to.y, r);
-	VERTEX = vec2(xz.x, UV.y * page_size.y - lift * xz.y - stack);
+	VERTEX = vec2(xz.x + hinge_x(r), UV.y * page_size.y - lift * xz.y - stack);
 	cos_phi = cos(phi);
 	sin_phi = sin(phi);
 	air = sin(PI * r);

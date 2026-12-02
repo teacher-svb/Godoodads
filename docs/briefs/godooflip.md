@@ -99,8 +99,10 @@ tests/godooflip/
 #### 4.3 Covers
 
 - Covers are **rigid** (k = 0) and slightly larger than the pages (style setting), with their own textures for the outside and the inside. A side without a texture is drawn in the style's cover colour.
+- **Drawn from the style** (decided in M3): covers do not go through the page slots. Each is a cover-sized texture or colour rect: the page plus the overhang on its top, bottom and outer side (`CoverOverhang`), with a board thickness (`CoverThickness`) that shows as a band in `CoverEdgeColour`. A turning cover gets its cover textures (a 1×1 texture of the cover colour when it has none) at cover size.
+- **Piles** (with §4.1 Thickness): an open half is its cover board (inside up), the sheets turned to it and the top page; with no sheets its board's inside face is what shows. A closed book stands on one half: back board, every sheet, front board outside up. Core `PageStack.Piles` owns this, and a turning sheet or cover lifts off one pile and lands on the other. The book's rect holds the open book plus room for the closed pile (Core `BookLayout`).
 - **Closed:** only one cover shows, and the book is centred on it. **Opening** turns the front cover like a page and slides the book so the open spread is centred, in one tween. Closing is the reverse, to the front or the back.
-- A spine strip (colour or texture, width set in the style) shows between the two sides when the book is open.
+- A spine strip (colour or texture, width set in the style) shows between the two sides when the book is open. Decided in M3: it joins the boards, which sit a spine-width apart with the strip at board height and its own edge band; the pages meet in the middle over it, so it shows in the overhang above and below them. It shows while both halves have a board (open, or a page turning). A turning cover hinges on its own edge of the spine, so its hinge crosses the strip during the turn (like the lift between piles).
 
 #### 4.4 Control and input
 

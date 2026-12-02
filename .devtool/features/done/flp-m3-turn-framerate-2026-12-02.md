@@ -1,15 +1,15 @@
 ---
 id: "flp-m3-turn-framerate-2026-12-02"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooflip"
 dueDate: null
 created: "2026-12-02T11:58:08.000Z"
-modified: "2026-12-02T12:23:46.000Z"
-completedAt: null
+modified: "2026-12-02T12:35:10.000Z"
+completedAt: "2026-12-02T12:26:13.667Z"
 labels: ["v1.0.0", "m3", "core", "runtime"]
-order: "c6"
+order: "Zs"
 ---
 # FLP M3: Stepped turn framerate for pixel games
 
@@ -35,3 +35,4 @@ Files: new `Core/TurnTiming.cs` (stepped, eased progress, unit-tested), `Runtime
 
 ## Review (stern-reviewer) and fixes
 - **Minor, fixed:** each step held the pose at its start, so a stepped turn began with a dead 1/fps pause at rest and showed the landed pose only on the tween's last call; a 1-step hurried turn (0.28 s at 4 fps) never left the book. Steps now hold the pose at their end (`Ceiling`, with a 1e-4 bias against float noise at boundaries): the page moves on the first frame and the last step is the landed page. New unit test; 12 timing tests.
+- Board checked it in the test bench and approved it on 2026-12-02.

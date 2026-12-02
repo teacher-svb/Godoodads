@@ -41,7 +41,7 @@ void vertex() {
 	if (UV.x > fold) {
 		xz = bend(vec2(fold, UV.y), phi, r);
 	}
-	VERTEX = vec2(xz.x + shadow_offset * xz.y, UV.y * page_size.y);
+	VERTEX = vec2(xz.x + shadow_offset * xz.y + hinge_x(r), UV.y * page_size.y);
 	book_position = VERTEX;
 	height = xz.y / page_size.x;
 	// On the top page of the stack it falls on.

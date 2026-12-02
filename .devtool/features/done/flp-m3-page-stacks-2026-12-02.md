@@ -1,15 +1,15 @@
 ---
 id: "flp-m3-page-stacks-2026-12-02"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooflip"
 dueDate: null
 created: "2026-12-02T12:08:21.000Z"
-modified: "2026-12-02T12:23:46.000Z"
-completedAt: null
+modified: "2026-12-02T12:35:10.000Z"
+completedAt: "2026-12-02T12:26:16.453Z"
 labels: ["v1.0.0", "m3", "core", "runtime"]
-order: "c7"
+order: "Zr"
 ---
 # FLP M3: Page stacks (book thickness)
 
@@ -40,3 +40,4 @@ The book is drawn with height as an upward shift on screen (y − lift·z), so a
 - **Major, fixed:** with the default 0.6 px per sheet, the reserve, page offsets and page height were fractional, so resting pages drew their slot texture at sub-pixel offsets and stretched by a fraction: blurred text (brief §6.3 wants 1:1 pages pixel-identical). `FlipBook.StackHeight(sheets)` now snaps every stack height (and the reserve) to whole screen pixels with the book's global scale; the turning sheet gets the same snapped values. New engine test: 7 pages at 0.6 px, every page top and height whole on every spread.
 - **Minor, fixed:** in the editor the page view did not follow style changes. The `Style` setter re-applies the view, the book follows the style's `Changed` signal (`SheetThickness` emits it), and a page removed in the editor lays the view out again (deferred). Method-name Callables, so it survives assembly reloads. **Not verified by hand.**
 - Core 636, engine 193, `shader_check`, `slot_check`, headless loads pass.
+- Board checked it in the test bench and approved it on 2026-12-02.

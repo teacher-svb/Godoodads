@@ -3,13 +3,16 @@ using Godot;
 namespace Godoodads.Flip;
 
 /// <summary>
-/// The paper edges of one half's page stack (brief godooflip §4.1 Thickness): a band under the half's top
-/// page, as tall as the stack, with a line every two pixels for the sheets' edges.
+/// The edge of a layer in a half's pile (brief godooflip §4.1 Thickness): a band under it, as tall as the
+/// layer, with a line every two pixels for the sheets' edges (paper) or plain (a cover board).
 /// </summary>
 public partial class StackEdge : Control
 {
     private Color _colour = new(0.84f, 0.8f, 0.7f);
     private Color _lines = new(0.7f, 0.65f, 0.55f);
+
+    /// <summary>Draw a line every two pixels (paper sheets); off for a plain band (a cover board).</summary>
+    public bool Lines { get; set; } = true;
 
     public StackEdge()
     {
@@ -36,6 +39,8 @@ public partial class StackEdge : Control
         if (Size.Y <= 0)
             return;
         DrawRect(new Rect2(Vector2.Zero, Size), _colour);
+        if (!Lines)
+            return;
         for (float y = 1; y < Size.Y; y += 2)
             DrawLine(new Vector2(0, y + 0.5f), new Vector2(Size.X, y + 0.5f), _lines, 1);
     }

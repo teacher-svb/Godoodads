@@ -106,6 +106,12 @@ public partial class TurningPage : MeshInstance2D
         _shadowMaterial.SetShaderParameter("stack_heights", new Vector2(left, right));
     }
 
+    /// <summary>
+    /// Where the hinge is, off the middle, when the turn starts and when it lands (§4.3): a cover turns on its
+    /// own edge of the spine strip, so its hinge crosses the strip. 0 for pages, which meet in the middle.
+    /// </summary>
+    public void SetHinge(float start, float end) => SetBoth("hinge_from_to", new Vector2(start, end));
+
     /// <summary>The shadow cast on the resting pages; a colour with alpha 0 turns it off.</summary>
     public void SetCastShadow(Color colour, float offset)
     {

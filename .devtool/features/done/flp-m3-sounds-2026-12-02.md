@@ -1,15 +1,15 @@
 ---
 id: "flp-m3-sounds-2026-12-02"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooflip"
 dueDate: null
 created: "2026-12-02T11:33:59.000Z"
-modified: "2026-12-02T11:54:21.000Z"
-completedAt: null
+modified: "2026-12-02T12:35:10.000Z"
+completedAt: "2026-12-02T12:26:08.088Z"
 labels: ["v1.0.0", "m3", "runtime", "resources"]
-order: "c2"
+order: "Zw"
 ---
 # FLP M3: Sounds
 
@@ -32,3 +32,4 @@ Files: `Resources/FlipBookStyle.cs`, `Runtime/FlipBook.cs`, tests, test bench (g
 ## Review (stern-reviewer) and fixes
 - **Major, fixed:** setting the player's `Stream` before each `Play()` stops every voice in Godot 4.7, so `MaxPolyphony` never applied and each turn cut off the last turn's sound. The player now holds an `AudioStreamPolyphonic` (4 voices), started once, and each sound starts on its playback with `PlayStream(stream, bus:)`.
 - Tests now check voices, not the `Stream` field: `LastSound` / `LastSoundVoice` / `SoundPlayback` (internal), the voice is playing, and a new test shows that three hurried turns leave the first turn's 2 s sound playing. Engine tests 188 pass.
+- Board checked it in the test bench and approved it on 2026-12-02.

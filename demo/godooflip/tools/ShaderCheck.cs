@@ -38,6 +38,7 @@ public partial class ShaderCheck : Node2D
         await CheckShading();
         await CheckCastShadow(view);
         await CheckStacks();
+        await CheckHinge();
 
         GD.Print(_failed ? "shader_check: FAILED" : "shader_check: all checks passed");
         GetTree().Quit(_failed ? 1 : 0);
@@ -341,6 +342,31 @@ public partial class ShaderCheck : Node2D
             GD.Print($"{(ok ? "ok  " : "FAIL")} stacks p={p:0}: page spans y {top}..{bottom} on the {(right ? "right" : "left")} ({stack} px stack)");
         }
         _page.SetStacks(0, 0, 0, 0);
+    }
+
+    /// <summary>
+    /// Spine strip (card flp-m3-spine-strip): a rigid cover turning on its edge of a 12 px spine starts on
+    /// the right board (6 px off the middle) and lands on the left one, never covering the strip at rest.
+    /// </summary>
+    private async Task CheckHinge()
+    {
+        RenderingServer.SetDefaultClearColor(Colors.Black);
+        _page.SetFaces(Solid(Front), Solid(Back));
+        _page.SetShape(TurnShape.Rigid(TurnShape.Default.Lift));
+        _page.Direction = TurnDirection.Forward;
+        _page.SetHinge(6, -6);
+        foreach (var (p, right) in new[] { (0f, true), (1f, false) })
+        {
+            _page.Progress = p;
+            var image = await Shot();
+            int spine = (int)_page.Position.X, y = (int)(_page.Position.Y + PageSize.Y / 2);
+            int side = right ? 1 : -1;
+            bool Lit(int x) => image.GetPixel(x, y) is var c && (c.R > 0.5f || c.B > 0.5f);
+            bool ok = !Lit(spine + side * 3) && Lit(spine + side * 8) && Lit(spine + side * (6 + (int)PageSize.X - 2)) && !Lit(spine + side * (6 + (int)PageSize.X + 2));
+            _failed |= !ok;
+            GD.Print($"{(ok ? "ok  " : "FAIL")} hinge p={p:0}: the cover lies on the {(right ? "right" : "left")} board, clear of the spine strip");
+        }
+        _page.SetHinge(0, 0);
     }
 
     /// <summary>The node's own rect off screen to the right, the page curled onto the screen: it must still be drawn.</summary>

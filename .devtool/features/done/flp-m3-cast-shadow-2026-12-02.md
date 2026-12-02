@@ -1,15 +1,15 @@
 ---
 id: "flp-m3-cast-shadow-2026-12-02"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooflip"
 dueDate: null
 created: "2026-12-02T11:33:59.000Z"
-modified: "2026-12-02T11:54:21.000Z"
-completedAt: null
+modified: "2026-12-02T12:35:10.000Z"
+completedAt: "2026-12-02T12:26:12.045Z"
 labels: ["v1.0.0", "m3", "runtime", "resources"]
-order: "c5"
+order: "Zt"
 ---
 # FLP M3: Shadow on the pages below
 
@@ -34,3 +34,4 @@ Files: new `Resources/flip_shadow.gdshader`, `Resources/flip_bend.gdshaderinc` (
 - **Major, fixed:** the shadow was clipped to the whole open book, so on cover turns (only one half has a page under the sheet) it fell on the game's background beside the book. `TurningPage.SetShadowExtent(left, right)` (`book_extent` uniform) now clips to the pages under the sheet; `FlipBook.ShowTurn` sets it from `Spreads.Under` (0 on a side with no page).
 - **Minor, fixed:** along a row, x + offset·z turns back once the angle passes atan(offset) + π/2, so in backward turns the shadow mesh folded over itself and darkened up to three times (measured: darkest pixel 0.13 for one layer at 0.50). A fragment discard left slivers at the fold, so the vertex shader now keeps every point past its row's fold at the fold point: the folded-back part has no area. Canvas items have no max blend.
 - `shader_check` adds: never darker than one layer through whole forward and backward turns (darkest 0.50 both ways), and nothing darkened right of the spine for a back cover closing. All checks pass; the checks now also clamp to the window's real size (it opened at 473 px high).
+- Board checked it in the test bench and approved it on 2026-12-02.

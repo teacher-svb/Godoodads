@@ -51,10 +51,16 @@ public partial class FlipBook : Control
     private bool _adoptQueued;
     private TurnQueue _queue;
     private PageSlot _leftSlot, _rightSlot, _frontSlot, _backSlot;
-    private TextureRect _left, _right;
+    private Control _root; // everything drawn; slides sideways to centre a closed book (§4.3)
+    private BookHalf _leftHalf, _rightHalf;
+    private CoverFace _spine;
+    private StackEdge _spineEdge;
+    private Pile _pileLeft, _pileRight; // what lies on each half right now
+    private bool _turningCover;
+    private float _offsetFrom, _offsetTo;
+    private ImageTexture _coverColourTexture;
+    private Color _coverColourTextureColour;
     private TurningPage _turning;
-    private StackEdge _leftEdge, _rightEdge;
-    private int _stackLeft, _stackRight; // content sheets under each half right now
     private AudioStreamPlayer _sound;
     private Tween _tween;
     private bool _built;
@@ -196,23 +202,36 @@ public partial class FlipBook : Control
 
     private FlipBookStyle EffectiveStyle => _style ?? _defaultStyle;
 
-    /// <summary>Height reserved above the pages for the thickest stack, so the book never jumps (§4.1 Thickness).</summary>
-    private float StackReserve(int pageCount) => StackHeight(new PageStack(new Spreads(pageCount)).Sheets);
-
     /// <summary>
-    /// The height of a stack of <paramref name="sheets"/> content sheets, snapped to whole screen pixels:
-    /// a page at a fractional offset or height would blur its text (§6.3 wants pages pixel-identical at 1:1).
+    /// <paramref name="length"/> snapped to whole screen pixels: a page at a fractional offset or height would
+    /// blur its text (§6.3 wants pages pixel-identical at 1:1).
     /// </summary>
-    private float StackHeight(int sheets)
+    private float Snap(float length)
     {
-        float height = sheets * Math.Max(EffectiveStyle.SheetThickness, 0f);
         float scale = IsInsideTree() ? Math.Abs(GetGlobalTransformWithCanvas().Scale.Y) : 1f;
         if (scale <= 0f)
             scale = 1f;
-        return MathF.Round(height * scale) / scale;
+        return MathF.Round(Math.Max(length, 0f) * scale) / scale;
     }
 
-    private Vector2 PageSize => new(Size.X / 2, Math.Max(Size.Y - StackReserve(_cache?.PageCount ?? PageChildren().Count), 1f));
+    /// <summary>The height of a pile on screen: boards × cover thickness + sheets × sheet thickness, snapped.</summary>
+    private float PileHeight(Pile pile)
+    {
+        var style = EffectiveStyle;
+        return Snap(pile.Height(Math.Max(style.CoverThickness, 0f), Math.Max(style.SheetThickness, 0f)));
+    }
+
+    /// <summary>The tops of a pile's bottom board, its sheets and its top board (§4.1 Thickness).</summary>
+    private (float Board, float Sheets, float Top) PileHeights(Pile pile)
+    {
+        int board = Math.Min(pile.Boards, 1);
+        return (PileHeight(new Pile(board, 0)), PileHeight(new Pile(board, pile.Sheets)), PileHeight(pile));
+    }
+
+    /// <summary>Where the parts go for a book of <paramref name="pageCount"/> pages, with room for the closed book's pile.</summary>
+    private BookLayout Geometry(int pageCount) =>
+        new(Size, Snap(EffectiveStyle.CoverOverhang), PileHeight(new PageStack(new Spreads(pageCount)).Tallest),
+            2 * Snap(EffectiveStyle.SpineWidth / 2)); // even, so each board sits a whole pixel count off the middle
 
     // ---- Calls (§4.4) -----------------------------------------------------------------------
 
@@ -369,15 +388,19 @@ public partial class FlipBook : Control
         _rightSlot = AddSlot("RightSlot");
         _frontSlot = AddSlot("TurningFrontSlot");
         _backSlot = AddSlot("TurningBackSlot");
-        _left = AddPage("LeftPage", _leftSlot);
-        _right = AddPage("RightPage", _rightSlot);
-        _leftEdge = new StackEdge { Name = "LeftStackEdge" };
-        _rightEdge = new StackEdge { Name = "RightStackEdge" };
-        AddChild(_leftEdge, @internal: InternalMode.Back);
-        AddChild(_rightEdge, @internal: InternalMode.Back);
+        _root = new Control { Name = "Book", MouseFilter = MouseFilterEnum.Ignore };
+        AddChild(_root, @internal: InternalMode.Back);
+        // The spine lies between the boards, under the pages that meet over it (§4.3).
+        _spine = new CoverFace { Name = "Spine" };
+        _spineEdge = new StackEdge { Name = "SpineEdge", Lines = false };
+        _root.AddChild(_spine);
+        _root.AddChild(_spineEdge);
+        _leftHalf = new BookHalf { Name = "LeftHalf" };
+        _rightHalf = new BookHalf { Name = "RightHalf" };
+        _root.AddChild(_leftHalf);
+        _root.AddChild(_rightHalf);
         _turning = new TurningPage { Name = "TurningPage", Visible = false, ZIndex = 1 };
-        _turning.SetFaces(_frontSlot.GetTexture(), _backSlot.GetTexture());
-        AddChild(_turning, @internal: InternalMode.Back);
+        _root.AddChild(_turning);
         // Plays while the tree is paused (§4.4). A polyphonic stream, so a new turn's sound does not cut off
         // the last one (setting a player's Stream stops all its voices).
         _sound = new AudioStreamPlayer
@@ -399,19 +422,18 @@ public partial class FlipBook : Control
         return slot;
     }
 
-    private TextureRect AddPage(string name, PageSlot slot)
-    {
-        var page = new TextureRect
-        {
-            Name = name,
-            Texture = slot.GetTexture(),
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.Scale,
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        AddChild(page, @internal: InternalMode.Back);
-        return page;
-    }
+    /// <summary>The book's halves, for tests.</summary>
+    internal BookHalf LeftHalf => _leftHalf;
+    internal BookHalf RightHalf => _rightHalf;
+
+    /// <summary>The spine strip, for tests; empty when it does not show.</summary>
+    internal Rect2 SpineRect => _spine != null && _spine.Visible ? new Rect2(_spine.Position, _spine.Size) : new Rect2();
+
+    /// <summary>The page in the air, for tests.</summary>
+    internal TurningPage Turning => _turning;
+
+    /// <summary>How far the book is slid sideways right now (§4.3), for tests.</summary>
+    internal float Offset => _root?.Position.X ?? 0f;
 
     /// <summary>Starts over with the current pages and style, on the same spread where it still exists.</summary>
     private void Rebuild()
@@ -432,7 +454,7 @@ public partial class FlipBook : Control
         _tween = null;
         int? landed = _queue?.Active?.To;
         var style = EffectiveStyle;
-        _cache.Reset(pages, style); // parks the pages first: detaching them would clear their owner
+        _cache.Reset(pages); // parks the pages first: detaching them would clear their owner
         foreach (var slot in Slots())
             slot.Detach();
         var spreads = new Spreads(_cache.PageCount);
@@ -446,25 +468,30 @@ public partial class FlipBook : Control
 
     private void Layout()
     {
-        var page = PageSize;
         var style = EffectiveStyle;
-        float reserve = StackReserve(_cache.PageCount);
-        // Each half's top page sits higher by its stack; the stack's edges show below it (§4.1 Thickness).
-        float left = StackHeight(_stackLeft), right = StackHeight(_stackRight);
-        _left.Position = new Vector2(0, reserve - left);
-        _left.Size = page;
-        _right.Position = new Vector2(page.X, reserve - right);
-        _right.Size = page;
-        _leftEdge.Position = new Vector2(0, reserve - left + page.Y);
-        _leftEdge.Size = new Vector2(page.X, left);
-        _rightEdge.Position = new Vector2(page.X, reserve - right + page.Y);
-        _rightEdge.Size = new Vector2(page.X, right);
-        _leftEdge.Visible = left > 0;
-        _rightEdge.Visible = right > 0;
-        _leftEdge.SetColours(style.StackEdgeColour, style.StackLineColour);
-        _rightEdge.SetColours(style.StackEdgeColour, style.StackLineColour);
-        _turning.Position = new Vector2(page.X, reserve); // the book's base; the shader lifts it onto the stacks
-        _turning.PageSize = page;
+        var book = Geometry(_cache.PageCount);
+        var page = book.PageSize;
+        _root.Size = Size;
+        // Each half is a pile: board, sheets, top page, and the other cover on a closed book (§4.1, §4.3).
+        _leftHalf.Lay(book, right: false, _pileLeft, PileHeights(_pileLeft), _leftSlot.GetTexture(),
+            style.CoverLook(FaceKind.FrontCoverInside), style.CoverLook(FaceKind.BackCoverOutside), style);
+        _rightHalf.Lay(book, right: true, _pileRight, PileHeights(_pileRight), _rightSlot.GetTexture(),
+            style.CoverLook(FaceKind.BackCoverInside), style.CoverLook(FaceKind.FrontCoverOutside), style);
+        // The spine, between the boards, while both halves have one (open, or a page turning).
+        float board = PileHeight(new Pile(1, 0));
+        var strip = book.SpineStrip(board);
+        bool spine = _pileLeft.Boards >= 1 && _pileRight.Boards >= 1 && book.Spine > 0;
+        _spine.Visible = spine;
+        _spine.Position = strip.Position;
+        _spine.Size = strip.Size;
+        _spine.Show(style.SpineLook);
+        _spineEdge.Visible = spine && board > 0;
+        _spineEdge.Position = new Vector2(strip.Position.X, strip.End.Y);
+        _spineEdge.Size = new Vector2(strip.Size.X, board);
+        _spineEdge.SetColours(style.CoverEdgeColour, style.CoverEdgeColour);
+        // The turning sheet at the book's base, against the spine; the shader lifts it onto the piles.
+        _turning.Position = new Vector2(book.SpineX, _turningCover ? book.CoverTop : book.PageTop);
+        _turning.PageSize = _turningCover ? book.CoverSize : page;
 
         // Render at the page's size on screen, so text stays sharp on a scaled book (§6.3).
         var scale = GetGlobalTransformWithCanvas().Scale.Abs();
@@ -482,10 +509,10 @@ public partial class FlipBook : Control
         var spreads = _queue.Spreads;
         int spread = _queue.Current;
         _turning.Visible = false;
-        var stack = new PageStack(spreads);
-        _stackLeft = stack.Left(spread);
-        _stackRight = stack.Right(spread);
+        _turningCover = false;
+        (_pileLeft, _pileRight) = new PageStack(spreads).Piles(spread);
         Layout();
+        _root.Position = new Vector2(Geometry(_cache.PageCount).Offset(spreads, spread), 0);
         ShowFace(_leftSlot, spreads.Left(spread));
         ShowFace(_rightSlot, spreads.Right(spread));
         ClearSlot(_frontSlot);
@@ -510,14 +537,27 @@ public partial class FlipBook : Control
 
         var style = EffectiveStyle;
         var stack = new PageStack(spreads);
-        (_stackLeft, _stackRight) = stack.Under(turn.Sheet);
+        (_pileLeft, _pileRight) = stack.Under(turn.Sheet);
+        _turningCover = spreads.IsCoverSheet(turn.Sheet);
         Layout();
-        var (start, end) = stack.TurnHeights(turn);
-        _turning.SetStacks(StackHeight(start), StackHeight(end), StackHeight(_stackLeft), StackHeight(_stackRight));
-        _turning.SetShape(spreads.IsCoverSheet(turn.Sheet) ? TurnShape.Rigid(style.Lift) : style.Shape);
+        var (start, end) = stack.TurnPiles(turn);
+        _turning.SetStacks(PileHeight(start), PileHeight(end), PileHeight(_pileLeft), PileHeight(_pileRight));
+        // Covers are drawn from the style at cover size; pages come from their slots (§4.3).
+        if (_turningCover)
+            _turning.SetFaces(CoverTexture(front.Kind), CoverTexture(back.Kind));
+        else
+            _turning.SetFaces(_frontSlot.GetTexture(), _backSlot.GetTexture());
+        var book = Geometry(_cache.PageCount);
+        // A cover turns on its own edge of the spine: from one side of the strip to the other.
+        float hinge = _turningCover ? book.HalfSpine : 0f;
+        float side = turn.Direction == TurnDirection.Forward ? 1f : -1f;
+        _turning.SetHinge(side * hinge, -side * hinge);
+        _offsetFrom = book.Offset(spreads, turn.From);
+        _offsetTo = book.Offset(spreads, turn.To);
+        _turning.SetShape(_turningCover ? TurnShape.Rigid(style.Lift) : style.Shape);
         _turning.SetShading(style.SpineShadow, style.SpineShadowWidth, style.CurlShading, style.LightAngle);
         _turning.SetCastShadow(style.CastShadowColour, style.CastShadowOffset);
-        _turning.SetShadowExtent(under.Kind == FaceKind.None ? 0f : -1f, over.Kind == FaceKind.None ? 0f : 1f);
+        _turning.SetShadowExtent(_pileLeft == Pile.Empty ? 0f : -1f, _pileRight == Pile.Empty ? 0f : 1f);
         _turning.Direction = turn.Direction;
         _turning.Progress = 0f;
         _turning.Visible = true;
@@ -551,6 +591,22 @@ public partial class FlipBook : Control
 
     private PageSlot[] Slots() => new[] { _leftSlot, _rightSlot, _frontSlot, _backSlot };
 
+    /// <summary>A cover side as a texture for the turning mesh: its own, or a texture of the cover colour.</summary>
+    private Texture2D CoverTexture(FaceKind side)
+    {
+        var look = EffectiveStyle.CoverLook(side);
+        if (look.Texture != null)
+            return look.Texture;
+        if (_coverColourTexture == null || _coverColourTextureColour != look.Colour)
+        {
+            var image = Image.CreateEmpty(1, 1, false, Image.Format.Rgba8);
+            image.Fill(look.Colour);
+            _coverColourTexture = ImageTexture.CreateFromImage(image);
+            _coverColourTextureColour = look.Colour;
+        }
+        return _coverColourTexture;
+    }
+
     // ---- Turning ----------------------------------------------------------------------------
 
     private void StartNextTurn()
@@ -570,7 +626,13 @@ public partial class FlipBook : Control
         _tween = CreateTween();
         float fps = style.TurnFramesPerSecond;
         // Linear time; Core eases it, in steps when the style sets a framerate.
-        _tween.TweenMethod(Callable.From<float>(t => _turning.Progress = TurnTiming.Progress(t, duration, fps)), 0f, 1f, duration);
+        _tween.TweenMethod(Callable.From<float>(t =>
+        {
+            float p = TurnTiming.Progress(t, duration, fps);
+            _turning.Progress = p;
+            // Opening and closing slide the book to centre what shows, in the same steps (§4.3).
+            _root.Position = new Vector2(Mathf.Lerp(_offsetFrom, _offsetTo, p), 0);
+        }), 0f, 1f, duration);
         _tween.TweenCallback(Callable.From(FinishTurn));
     }
 
@@ -684,8 +746,8 @@ public partial class FlipBook : Control
         if (!IsInsideTree())
             return;
         var pages = PageChildren();
-        float reserve = StackReserve(pages.Count);
-        var half = new Vector2(Size.X / 2, Math.Max(Size.Y - reserve, 1f)); // the page rect at run time, on a flat stack
+        var book = Geometry(pages.Count);
+        float board = PileHeight(new Pile(1, 0)); // a page lying on its cover board: its run-time rect, on a thin stack
         for (int i = 0; i < pages.Count; i++)
         {
             bool shown = pages[i] == _editorPage;
@@ -694,9 +756,11 @@ public partial class FlipBook : Control
             if (!shown)
                 continue;
             bool right = (i + 1) % 2 == 1; // page 1 is the first right-hand page
-            pages[i].Position = new Vector2(right ? half.X : 0, reserve);
-            pages[i].Size = half;
+            var rect = book.Page(right, board);
+            pages[i].Position = rect.Position;
+            pages[i].Size = rect.Size;
         }
+        QueueRedraw();
     }
 #endif
 
@@ -704,10 +768,15 @@ public partial class FlipBook : Control
     {
         if (_built)
             return;
-        var rect = new Rect2(Vector2.Zero, Size);
-        DrawRect(rect, PaperColour);
-        DrawRect(rect, SpineColour, filled: false, width: 2);
-        float spineX = Size.X / 2;
-        DrawLine(new Vector2(spineX, 0), new Vector2(spineX, Size.Y), SpineColour, 2);
+        // Placeholder: the open book on bare boards, so its size can be laid out (§5).
+        var style = EffectiveStyle;
+        var book = Geometry(PageChildren().Count);
+        float board = PileHeight(new Pile(1, 0));
+        foreach (bool right in new[] { false, true })
+        {
+            DrawRect(book.Cover(right, board), style.CoverColour);
+            DrawRect(book.Page(right, board), PaperColour);
+        }
+        DrawLine(new Vector2(book.SpineX, 0), new Vector2(book.SpineX, Size.Y), SpineColour, 2);
     }
 }

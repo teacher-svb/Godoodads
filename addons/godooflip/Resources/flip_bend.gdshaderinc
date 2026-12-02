@@ -9,6 +9,12 @@ uniform bool backward = false;
 uniform float peak_bend = 1.2;  // TurnShape.PeakBend, radians over the page width at mid-turn
 uniform float row_delay = 0.3;  // TurnShape.RowDelay, clamped to 0.9
 uniform int curl = 0;           // CurlMode: 0 top first, 1 bottom first, 2 straight
+uniform vec2 hinge_from_to = vec2(0.0); // the hinge's x off the middle when the turn starts and lands (covers: their edge of the spine)
+
+// Where the row's hinge is, with row progress r: a cover swings across the spine strip (brief §4.3).
+float hinge_x(float r) {
+	return mix(hinge_from_to.x, hinge_from_to.y, r);
+}
 
 float sinc(float x) {
 	return abs(x) < 1e-3 ? 1.0 - x * x / 6.0 : sin(x) / x;

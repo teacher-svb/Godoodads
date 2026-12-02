@@ -140,6 +140,75 @@ public partial class FlipBookStyle : Resource
     [Export]
     public Color CoverColour { get; set; } = DefaultCoverColour;
 
+    /// <summary>How far the covers reach past the pages at the top, bottom and outer side, in pixels.</summary>
+    [Export(PropertyHint.Range, "0,64,1,or_greater,suffix:px")]
+    public float CoverOverhang
+    {
+        get => _coverOverhang;
+        set
+        {
+            _coverOverhang = value;
+            EmitChanged(); // the editor lays its page view out again
+        }
+    }
+
+    private float _coverOverhang = 8f;
+
+    /// <summary>Thickness of a cover board on screen, in pixels: shows as a band under each cover.</summary>
+    [Export(PropertyHint.Range, "0,32,1,or_greater,suffix:px")]
+    public float CoverThickness
+    {
+        get => _coverThickness;
+        set
+        {
+            _coverThickness = value;
+            EmitChanged();
+        }
+    }
+
+    private float _coverThickness = 4f;
+
+    /// <summary>
+    /// Width of the spine joining the covers, in pixels (§4.3): the boards sit this far apart and the spine
+    /// strip fills the gap; the pages meet over it, so it shows above and below them and in its edge band.
+    /// </summary>
+    [Export(PropertyHint.Range, "0,64,1,or_greater,suffix:px")]
+    public float SpineWidth
+    {
+        get => _spineWidth;
+        set
+        {
+            _spineWidth = value;
+            EmitChanged();
+        }
+    }
+
+    private float _spineWidth = 12f;
+
+    /// <summary>The spine's colour, under <see cref="SpineTexture"/>.</summary>
+    [Export]
+    public Color SpineColour { get; set; } = new(0.28f, 0.15f, 0.1f);
+
+    /// <summary>The spine's texture, stretched over the strip; empty uses <see cref="SpineColour"/>.</summary>
+    [Export]
+    public Texture2D SpineTexture { get; set; }
+
+    public CoverFace.Look SpineLook => new(SpineTexture, SpineColour);
+
+    /// <summary>Colour of the cover boards' edges.</summary>
+    [Export]
+    public Color CoverEdgeColour { get; set; } = new(0.22f, 0.12f, 0.08f);
+
+    /// <summary>What <paramref name="side"/> of a cover shows: its texture, else the cover colour.</summary>
+    public CoverFace.Look CoverLook(FaceKind side) => new(side switch
+    {
+        FaceKind.FrontCoverOutside => FrontCoverOutside,
+        FaceKind.FrontCoverInside => FrontCoverInside,
+        FaceKind.BackCoverInside => BackCoverInside,
+        FaceKind.BackCoverOutside => BackCoverOutside,
+        _ => null,
+    }, CoverColour);
+
     /// <summary>Played when a page turns (§4.5). The addon ships no sounds; empty plays nothing.</summary>
     [ExportGroup("Sounds")]
     [Export]

@@ -1,15 +1,15 @@
 ---
 id: "flp-m3-sheet-lift-2026-12-02"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooflip"
 dueDate: null
 created: "2026-12-02T12:08:21.000Z"
-modified: "2026-12-02T12:11:37.000Z"
-completedAt: null
+modified: "2026-12-02T12:35:10.000Z"
+completedAt: "2026-12-02T12:26:17.777Z"
 labels: ["v1.0.0", "m3", "runtime"]
-order: "c8"
+order: "Zq"
 ---
 # FLP M3: Turning sheet lifts off its stack
 
@@ -24,3 +24,4 @@ Board request (brief §4.2). The turning page starts at the height of the stack 
 - `TurningPage.SetStacks(start, end, left, right)`; `FlipBook.ShowTurn` sets them from `PageStack.TurnHeights` / `Under` × `SheetThickness`.
 - Windowed `shader_check`: with a 10 px start and 20 px end stack, the page spans exactly the left-behind page's rect at p = 0 and the landing page's rect at p = 1. All checks pass.
 - **Manual check:** test bench (turns on a thick book, covers included).
+- Board checked it in the test bench and approved it on 2026-12-02.

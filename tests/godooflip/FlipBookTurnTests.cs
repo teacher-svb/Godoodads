@@ -130,7 +130,7 @@ public class FlipBookTurnTests
     {
         var book = MakeBook(4);
         book.Style = new FlipBookStyle { TurnDuration = 0.5f, TurnFramesPerSecond = 4 }; // 2 steps
-        var turning = book.GetChildren(includeInternal: true).OfType<TurningPage>().Single();
+        var turning = book.Turning;
         book.Next();
         var seen = new System.Collections.Generic.HashSet<float>();
         ulong end = Time.GetTicksMsec() + 3000;

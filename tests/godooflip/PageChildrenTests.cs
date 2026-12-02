@@ -37,9 +37,6 @@ public class PageChildrenTests
         AssertThat(book.IsTurning).IsFalse();
     }
 
-    private static ImageTexture Texture() =>
-        ImageTexture.CreateFromImage(Image.CreateEmpty(8, 8, false, Image.Format.Rgba8));
-
     [TestCase]
     [RequireGodotRuntime]
     public void Child_controls_are_the_pages_in_tree_order()
@@ -204,12 +201,12 @@ public class PageChildrenTests
 
     [TestCase]
     [RequireGodotRuntime]
-    public void Every_face_of_every_spread_and_sheet_can_be_shown()
+    public void Content_faces_are_pages_and_covers_are_not_in_the_cache()
     {
         var holder = AutoFree(new Control());
         var pages = Enumerable.Range(1, 5).Select(i => (Control)new Label { Text = $"Day {i}" }).ToList();
         var cache = new PageCache(holder);
-        cache.Reset(pages, new FlipBookStyle { FrontCoverOutside = Texture() });
+        cache.Reset(pages);
         AssertThat(holder.GetChildCount()).IsEqual(5);
         var spreads = new Spreads(cache.PageCount);
 
@@ -217,44 +214,30 @@ public class PageChildrenTests
         {
             foreach (var face in new[] { spreads.Left(s), spreads.Right(s) })
             {
-                bool expected = face.Kind is not (FaceKind.None or FaceKind.Blank);
+                bool expected = face.Kind == FaceKind.Page;
                 AssertThat(cache.Get(face) != null).OverrideFailureMessage($"{face} on spread {s}").IsEqual(expected);
             }
         }
-        for (int s = 0; s < spreads.ClosedBack; s++)
-        {
-            var (front, back) = spreads.Sheet(s);
-            AssertThat(cache.Get(front)).OverrideFailureMessage($"sheet {s} front").IsNotNull();
-            if (back.Kind != FaceKind.Blank)
-                AssertThat(cache.Get(back)).OverrideFailureMessage($"sheet {s} back").IsNotNull();
-        }
-
         AssertThat(cache.Get(Face.Content(3))).IsSame(pages[2]);
-        AssertThat(cache.Get(new Face(FaceKind.FrontCoverOutside))).IsInstanceOf<TextureRect>();
-        AssertThat(cache.Get(new Face(FaceKind.BackCoverOutside))).IsInstanceOf<ColorRect>(); // no texture: cover colour
+        AssertThat(cache.Get(new Face(FaceKind.FrontCoverOutside))).IsNull(); // drawn by the book from its style
         AssertThat(PageCache.OnPaper(Face.Blank)).IsTrue();
         AssertThat(PageCache.OnPaper(new Face(FaceKind.FrontCoverInside))).IsFalse();
-        cache.ClearCovers();
     }
 
     [TestCase]
     [RequireGodotRuntime]
-    public void Pages_are_parked_and_covers_freed_when_they_leave()
+    public void Pages_are_parked_when_they_leave()
     {
         var holder = AutoFree(new Control());
         var slot = AutoFree(new Control());
         var pages = Enumerable.Range(1, 4).Select(i => (Control)new Label { Text = $"Day {i}" }).ToList();
         var cache = new PageCache(holder);
-        cache.Reset(pages, null);
+        cache.Reset(pages);
         var two = cache.Get(Face.Content(2));
-        holder.RemoveChild(two);
-        slot.AddChild(two); // as a page slot would
-        var cover = cache.Get(new Face(FaceKind.FrontCoverInside));
+        two.Reparent(slot); // as a page slot would
 
         cache.Keep(new[] { Face.Content(3) });
         AssertThat(two.GetParent()).IsSame(holder);
         AssertThat(two.IsQueuedForDeletion()).IsFalse();
-        AssertThat(GodotObject.IsInstanceValid(cover)).IsFalse();
-        AssertThat(cache.CachedCovers.Count).IsEqual(0);
     }
 }
