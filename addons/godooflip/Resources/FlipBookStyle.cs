@@ -20,6 +20,14 @@ public partial class FlipBookStyle : Resource
     [Export(PropertyHint.Range, "1,10,0.1,suffix:×")]
     public float HurrySpeed { get; set; } = 2.5f;
 
+    /// <summary>
+    /// Frames per second of the turn's animation: 0 moves the page every frame; above 0 it moves in steps,
+    /// like hand-made pixel animation (pair it with a low <see cref="GridColumns"/> / <see cref="GridRows"/>).
+    /// A turn takes as long either way.
+    /// </summary>
+    [Export(PropertyHint.Range, "0,60,1,suffix:fps")]
+    public float TurnFramesPerSecond { get; set; }
+
     /// <summary>Total bend over the page's width halfway through a turn, in radians (§4.2). Covers stay rigid.</summary>
     [Export(PropertyHint.Range, "0,3,0.05,suffix:rad")]
     public float PeakBend { get; set; } = TurnShape.Default.PeakBend;
@@ -86,6 +94,32 @@ public partial class FlipBookStyle : Resource
     /// <summary>Paper colour, under the paper texture. Transparent shows the page behind through transparent content.</summary>
     [Export]
     public Color PaperColour { get; set; } = new(0.95f, 0.92f, 0.84f);
+
+    /// <summary>
+    /// Thickness of one content sheet on screen, in pixels (§4.1 Thickness): each half's stack shows as a
+    /// band of paper edges this many pixels per sheet. 0 is a flat book.
+    /// </summary>
+    [ExportGroup("Thickness")]
+    [Export(PropertyHint.Range, "0,4,0.05,or_greater,suffix:px")]
+    public float SheetThickness
+    {
+        get => _sheetThickness;
+        set
+        {
+            _sheetThickness = value;
+            EmitChanged(); // the editor lays its page view out again
+        }
+    }
+
+    private float _sheetThickness = 0.6f;
+
+    /// <summary>Colour of the stacks' paper edges.</summary>
+    [Export]
+    public Color StackEdgeColour { get; set; } = new(0.84f, 0.8f, 0.7f);
+
+    /// <summary>Colour of the lines between the sheets' edges.</summary>
+    [Export]
+    public Color StackLineColour { get; set; } = new(0.7f, 0.65f, 0.55f);
 
     public static readonly Color DefaultCoverColour = new(0.36f, 0.2f, 0.14f);
 

@@ -8,6 +8,7 @@ uniform vec4 shadow_colour : source_color = vec4(0.0, 0.0, 0.0, 0.0); // alpha i
 uniform float shadow_offset = 0.3;  // how far the shadow falls beside the page, per unit of height
 uniform float shadow_reach = 0.25;  // height (share of the page width) at which the shadow is full
 uniform vec2 book_extent = vec2(-1.0, 1.0); // pages under the sheet, in page widths from the spine
+uniform vec2 stack_heights = vec2(0.0);     // left and right stacks under the sheet, px on screen
 
 varying vec2 book_position; // in the page node's space: the spine is x = 0, the book y in [0, H]
 varying float height;
@@ -43,6 +44,8 @@ void vertex() {
 	VERTEX = vec2(xz.x + shadow_offset * xz.y, UV.y * page_size.y);
 	book_position = VERTEX;
 	height = xz.y / page_size.x;
+	// On the top page of the stack it falls on.
+	VERTEX.y -= VERTEX.x < 0.0 ? stack_heights.x : stack_heights.y;
 }
 
 void fragment() {

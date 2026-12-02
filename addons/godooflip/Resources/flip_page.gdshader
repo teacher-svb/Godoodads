@@ -6,6 +6,7 @@ shader_type canvas_item;
 uniform sampler2D front_texture : source_color, filter_linear, repeat_disable;
 uniform sampler2D back_texture : source_color, filter_linear, repeat_disable;
 uniform float lift = 0.15;      // TurnShape.Lift
+uniform vec2 stack_from_to = vec2(0.0); // stack height (px on screen) the sheet lifts off and lands on
 
 // Shading (brief §4.2). All off by default; FlipBook sets them from FlipBookStyle.
 uniform sampler2D spine_shadow : source_color, filter_linear, repeat_disable; // spine (0) to band edge (1), alpha = darkness
@@ -20,7 +21,9 @@ varying float air; // sin(pi * row progress): 0 at rest, 1 mid-turn
 void vertex() {
 	float phi, r;
 	vec2 xz = bend(UV, phi, r);
-	VERTEX = vec2(xz.x, UV.y * page_size.y - lift * xz.y);
+	// Lifts off the top of one stack and lands on the other (brief §4.1 Thickness).
+	float stack = mix(stack_from_to.x, stack_from_to.y, r);
+	VERTEX = vec2(xz.x, UV.y * page_size.y - lift * xz.y - stack);
 	cos_phi = cos(phi);
 	sin_phi = sin(phi);
 	air = sin(PI * r);

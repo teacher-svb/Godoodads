@@ -53,6 +53,8 @@ public partial class FlipBook : Control
     private PageSlot _leftSlot, _rightSlot, _frontSlot, _backSlot;
     private TextureRect _left, _right;
     private TurningPage _turning;
+    private StackEdge _leftEdge, _rightEdge;
+    private int _stackLeft, _stackRight; // content sheets under each half right now
     private AudioStreamPlayer _sound;
     private Tween _tween;
     private bool _built;
@@ -72,8 +74,15 @@ public partial class FlipBook : Control
         get => _style;
         set
         {
+#if TOOLS
+            EditorWatchStyle(_style, value);
+#endif
             _style = value;
             Rebuild();
+#if TOOLS
+            if (Engine.IsEditorHint() && IsInsideTree())
+                ApplyEditorView();
+#endif
         }
     }
 
@@ -187,7 +196,23 @@ public partial class FlipBook : Control
 
     private FlipBookStyle EffectiveStyle => _style ?? _defaultStyle;
 
-    private Vector2 PageSize => new(Size.X / 2, Size.Y);
+    /// <summary>Height reserved above the pages for the thickest stack, so the book never jumps (§4.1 Thickness).</summary>
+    private float StackReserve(int pageCount) => StackHeight(new PageStack(new Spreads(pageCount)).Sheets);
+
+    /// <summary>
+    /// The height of a stack of <paramref name="sheets"/> content sheets, snapped to whole screen pixels:
+    /// a page at a fractional offset or height would blur its text (§6.3 wants pages pixel-identical at 1:1).
+    /// </summary>
+    private float StackHeight(int sheets)
+    {
+        float height = sheets * Math.Max(EffectiveStyle.SheetThickness, 0f);
+        float scale = IsInsideTree() ? Math.Abs(GetGlobalTransformWithCanvas().Scale.Y) : 1f;
+        if (scale <= 0f)
+            scale = 1f;
+        return MathF.Round(height * scale) / scale;
+    }
+
+    private Vector2 PageSize => new(Size.X / 2, Math.Max(Size.Y - StackReserve(_cache?.PageCount ?? PageChildren().Count), 1f));
 
     // ---- Calls (§4.4) -----------------------------------------------------------------------
 
@@ -346,6 +371,10 @@ public partial class FlipBook : Control
         _backSlot = AddSlot("TurningBackSlot");
         _left = AddPage("LeftPage", _leftSlot);
         _right = AddPage("RightPage", _rightSlot);
+        _leftEdge = new StackEdge { Name = "LeftStackEdge" };
+        _rightEdge = new StackEdge { Name = "RightStackEdge" };
+        AddChild(_leftEdge, @internal: InternalMode.Back);
+        AddChild(_rightEdge, @internal: InternalMode.Back);
         _turning = new TurningPage { Name = "TurningPage", Visible = false, ZIndex = 1 };
         _turning.SetFaces(_frontSlot.GetTexture(), _backSlot.GetTexture());
         AddChild(_turning, @internal: InternalMode.Back);
@@ -410,8 +439,7 @@ public partial class FlipBook : Control
         int spread = Math.Clamp(landed ?? _queue?.Current ?? _startSpread, Spreads.ClosedFront, spreads.ClosedBack);
         _queue = new TurnQueue(spreads, spread);
         _turning.Build(Math.Max(style.GridColumns, 1), Math.Max(style.GridRows, 1));
-        Layout();
-        Rest();
+        Rest(); // lays the book out on its stacks
         if (landed != null)
             EmitSignal(SignalName.TurnFinished, _queue.Current);
     }
@@ -419,11 +447,23 @@ public partial class FlipBook : Control
     private void Layout()
     {
         var page = PageSize;
-        _left.Position = Vector2.Zero;
+        var style = EffectiveStyle;
+        float reserve = StackReserve(_cache.PageCount);
+        // Each half's top page sits higher by its stack; the stack's edges show below it (§4.1 Thickness).
+        float left = StackHeight(_stackLeft), right = StackHeight(_stackRight);
+        _left.Position = new Vector2(0, reserve - left);
         _left.Size = page;
-        _right.Position = new Vector2(page.X, 0);
+        _right.Position = new Vector2(page.X, reserve - right);
         _right.Size = page;
-        _turning.Position = new Vector2(page.X, 0);
+        _leftEdge.Position = new Vector2(0, reserve - left + page.Y);
+        _leftEdge.Size = new Vector2(page.X, left);
+        _rightEdge.Position = new Vector2(page.X, reserve - right + page.Y);
+        _rightEdge.Size = new Vector2(page.X, right);
+        _leftEdge.Visible = left > 0;
+        _rightEdge.Visible = right > 0;
+        _leftEdge.SetColours(style.StackEdgeColour, style.StackLineColour);
+        _rightEdge.SetColours(style.StackEdgeColour, style.StackLineColour);
+        _turning.Position = new Vector2(page.X, reserve); // the book's base; the shader lifts it onto the stacks
         _turning.PageSize = page;
 
         // Render at the page's size on screen, so text stays sharp on a scaled book (§6.3).
@@ -442,6 +482,10 @@ public partial class FlipBook : Control
         var spreads = _queue.Spreads;
         int spread = _queue.Current;
         _turning.Visible = false;
+        var stack = new PageStack(spreads);
+        _stackLeft = stack.Left(spread);
+        _stackRight = stack.Right(spread);
+        Layout();
         ShowFace(_leftSlot, spreads.Left(spread));
         ShowFace(_rightSlot, spreads.Right(spread));
         ClearSlot(_frontSlot);
@@ -465,6 +509,11 @@ public partial class FlipBook : Control
         _cache.Keep(new[] { front, back, under, over });
 
         var style = EffectiveStyle;
+        var stack = new PageStack(spreads);
+        (_stackLeft, _stackRight) = stack.Under(turn.Sheet);
+        Layout();
+        var (start, end) = stack.TurnHeights(turn);
+        _turning.SetStacks(StackHeight(start), StackHeight(end), StackHeight(_stackLeft), StackHeight(_stackRight));
         _turning.SetShape(spreads.IsCoverSheet(turn.Sheet) ? TurnShape.Rigid(style.Lift) : style.Shape);
         _turning.SetShading(style.SpineShadow, style.SpineShadowWidth, style.CurlShading, style.LightAngle);
         _turning.SetCastShadow(style.CastShadowColour, style.CastShadowOffset);
@@ -519,9 +568,9 @@ public partial class FlipBook : Control
         var style = EffectiveStyle;
         float duration = style.TurnDuration / (turn.Hurried ? Math.Max(style.HurrySpeed, 1f) : 1f);
         _tween = CreateTween();
-        _tween.TweenMethod(Callable.From<float>(p => _turning.Progress = p), 0f, 1f, duration)
-            .SetTrans(Tween.TransitionType.Sine)
-            .SetEase(Tween.EaseType.InOut);
+        float fps = style.TurnFramesPerSecond;
+        // Linear time; Core eases it, in steps when the style sets a framerate.
+        _tween.TweenMethod(Callable.From<float>(t => _turning.Progress = TurnTiming.Progress(t, duration, fps)), 0f, 1f, duration);
         _tween.TweenCallback(Callable.From(FinishTurn));
     }
 
@@ -577,12 +626,32 @@ public partial class FlipBook : Control
         var changed = new Callable(this, MethodName.OnEditorSelectionChanged);
         if (!selection.IsConnected(EditorSelection.SignalName.SelectionChanged, changed))
             selection.Connect(EditorSelection.SignalName.SelectionChanged, changed);
+        var exiting = new Callable(this, MethodName.OnEditorChildExiting);
+        if (!IsConnected(Node.SignalName.ChildExitingTree, exiting))
+            Connect(Node.SignalName.ChildExitingTree, exiting);
+        EditorWatchStyle(null, _style);
+    }
+
+    /// <summary>A removed page changes the page count, and so the stack reserve: lay out once it is gone.</summary>
+    private void OnEditorChildExiting(Node node) => CallDeferred(MethodName.ApplyEditorView);
+
+    /// <summary>The page rect depends on the style's sheet thickness: follow its edits in the editor.</summary>
+    private void EditorWatchStyle(FlipBookStyle previous, FlipBookStyle next)
+    {
+        if (!Engine.IsEditorHint())
+            return;
+        var changed = new Callable(this, MethodName.ApplyEditorView);
+        if (previous != null && previous.IsConnected(Resource.SignalName.Changed, changed))
+            previous.Disconnect(Resource.SignalName.Changed, changed);
+        if (next != null && !next.IsConnected(Resource.SignalName.Changed, changed))
+            next.Connect(Resource.SignalName.Changed, changed);
     }
 
     private void EditorExitTree()
     {
         if (!Engine.IsEditorHint())
             return;
+        EditorWatchStyle(_style, null);
         var selection = EditorInterface.Singleton.GetSelection();
         var changed = new Callable(this, MethodName.OnEditorSelectionChanged);
         if (selection.IsConnected(EditorSelection.SignalName.SelectionChanged, changed))
@@ -612,8 +681,11 @@ public partial class FlipBook : Control
     /// <summary>Hides every page but the selected one, which fills its half of the open book (odd pages right).</summary>
     private void ApplyEditorView()
     {
+        if (!IsInsideTree())
+            return;
         var pages = PageChildren();
-        var half = new Vector2(Size.X / 2, Size.Y);
+        float reserve = StackReserve(pages.Count);
+        var half = new Vector2(Size.X / 2, Math.Max(Size.Y - reserve, 1f)); // the page rect at run time, on a flat stack
         for (int i = 0; i < pages.Count; i++)
         {
             bool shown = pages[i] == _editorPage;
@@ -622,7 +694,7 @@ public partial class FlipBook : Control
             if (!shown)
                 continue;
             bool right = (i + 1) % 2 == 1; // page 1 is the first right-hand page
-            pages[i].Position = right ? new Vector2(half.X, 0) : Vector2.Zero;
+            pages[i].Position = new Vector2(right ? half.X : 0, reserve);
             pages[i].Size = half;
         }
     }

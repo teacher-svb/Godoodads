@@ -37,6 +37,7 @@ public partial class ShaderCheck : Node2D
         _page.Position = new Vector2(view.X / 2, (view.Y - PageSize.Y) / 2);
         await CheckShading();
         await CheckCastShadow(view);
+        await CheckStacks();
 
         GD.Print(_failed ? "shader_check: FAILED" : "shader_check: all checks passed");
         GetTree().Quit(_failed ? 1 : 0);
@@ -314,6 +315,32 @@ public partial class ShaderCheck : Node2D
         _page.SetCastShadow(new Color(0, 0, 0, 0), offset);
         book.QueueFree();
         RenderingServer.SetDefaultClearColor(Colors.Black);
+    }
+
+    /// <summary>
+    /// Thickness (card flp-m3-sheet-lift): a sheet lifting off a 10 px stack and landing on a 20 px one
+    /// covers exactly the rect of the page it left at p = 0 and of the page it lands on at p = 1.
+    /// </summary>
+    private async Task CheckStacks()
+    {
+        RenderingServer.SetDefaultClearColor(Colors.Black);
+        _page.SetFaces(Solid(Front), Solid(Back));
+        _page.SetShading(null, 0, 0, 0);
+        _page.SetShape(TurnShape.Default);
+        _page.Direction = TurnDirection.Forward;
+        _page.SetStacks(10, 20, 0, 0);
+        foreach (var (p, stack, right) in new[] { (0f, 10, true), (1f, 20, false) })
+        {
+            _page.Progress = p;
+            var image = await Shot();
+            int x = (int)(_page.Position.X + (right ? 0.5f : -0.5f) * PageSize.X);
+            int top = (int)_page.Position.Y - stack, bottom = (int)(_page.Position.Y + PageSize.Y) - stack;
+            bool Lit(int y) => image.GetPixel(x, y) is var c && (c.R > 0.5f || c.B > 0.5f);
+            bool ok = !Lit(top - 2) && Lit(top + 1) && Lit(bottom - 2) && !Lit(bottom + 1);
+            _failed |= !ok;
+            GD.Print($"{(ok ? "ok  " : "FAIL")} stacks p={p:0}: page spans y {top}..{bottom} on the {(right ? "right" : "left")} ({stack} px stack)");
+        }
+        _page.SetStacks(0, 0, 0, 0);
     }
 
     /// <summary>The node's own rect off screen to the right, the page curled onto the screen: it must still be drawn.</summary>

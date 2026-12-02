@@ -126,6 +126,29 @@ public class FlipBookTurnTests
 
     [TestCase]
     [RequireGodotRuntime]
+    public async Task A_stepped_framerate_holds_each_pose_and_lands()
+    {
+        var book = MakeBook(4);
+        book.Style = new FlipBookStyle { TurnDuration = 0.5f, TurnFramesPerSecond = 4 }; // 2 steps
+        var turning = book.GetChildren(includeInternal: true).OfType<TurningPage>().Single();
+        book.Next();
+        var seen = new System.Collections.Generic.HashSet<float>();
+        ulong end = Time.GetTicksMsec() + 3000;
+        while (book.IsTurning && Time.GetTicksMsec() < end)
+        {
+            seen.Add(MathF.Round(turning.Progress, 4));
+            await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
+        }
+        AssertThat(book.IsTurning).IsFalse();
+        AssertThat(book.CurrentSpread).IsEqual(2);
+        foreach (float p in seen)
+            AssertThat(p is 0f or 0.5f or 1f).OverrideFailureMessage($"progress {p} between steps").IsTrue();
+        AssertThat(seen.Contains(0.5f)).IsTrue();
+        Tree.Root.RemoveChild(book);
+    }
+
+    [TestCase]
+    [RequireGodotRuntime]
     public void A_book_outside_the_tree_ignores_calls()
     {
         var book = AutoFree(new FlipBook());

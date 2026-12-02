@@ -234,6 +234,12 @@ layout_mode = 2
 focus_mode = 0
 text = "Pause tree"
 
+[node name="Pixel" type="CheckButton" parent="Layout/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+text = "Pixel look"
+
 [node name="Status" type="Label" parent="Layout/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2

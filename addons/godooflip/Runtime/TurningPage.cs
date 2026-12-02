@@ -95,6 +95,17 @@ public partial class TurningPage : MeshInstance2D
         _material.SetShaderParameter("light_angle", lightAngle);
     }
 
+    /// <summary>
+    /// Stack heights on screen, in pixels (§4.1 Thickness): the sheet lies at <paramref name="start"/> before
+    /// its turn and at <paramref name="end"/> after it; the stacks under it are <paramref name="left"/> and
+    /// <paramref name="right"/> high, for its cast shadow. All 0 for a flat book.
+    /// </summary>
+    public void SetStacks(float start, float end, float left, float right)
+    {
+        _material.SetShaderParameter("stack_from_to", new Vector2(start, end));
+        _shadowMaterial.SetShaderParameter("stack_heights", new Vector2(left, right));
+    }
+
     /// <summary>The shadow cast on the resting pages; a colour with alpha 0 turns it off.</summary>
     public void SetCastShadow(Color colour, float offset)
     {

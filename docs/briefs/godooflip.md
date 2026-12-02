@@ -74,6 +74,7 @@ tests/godooflip/
 - **Editor view:** only the page selected in the Scene tree (or a node inside it) shows, at its place on the open book (odd pages right, even left); the others are hidden, as TabContainer hides its tabs.
 - **Paper:** an optional paper texture drawn behind every page, so transparent page content sits on paper.
 - **Four page slots:** `SubViewport`s for left page, right page, turning front and turning back, sized to the page. They redraw **only when their content changes**: for 3 frames after a change, then not at all (decided in M2: a single `UPDATE_ONCE` render caught a page just moved between slots before its text had laid out, and the turning page showed blank paper). A page can ask for a redraw (`FlipBook.RefreshPage(index)`) or declare itself live (`UPDATE_ALWAYS` while visible).
+- **Thickness** (added in M3): each content sheet has a thickness set in the style. On screen, height is an upward shift (y − lift·z), so a stack shows as a band of paper edges under each half, and its top page sits higher by the stack's height. The left stack grows and the right one shrinks as the book is read; covers are not counted. The book reserves the full stack height at the top of its rect, so it never jumps. Core `PageStack` owns the counts. Covers get a board thickness and overhang with the covers work (§4.3).
 - Page content gets no input in v1 (§9).
 
 #### 4.2 The turning page
@@ -92,6 +93,7 @@ tests/godooflip/
 - **Spine shadow:** the fragment shader darkens a band near the spine, using a gradient set in the style, while the page is in the air (strongest at p = 0.5, none at rest).
 - **Curl shading** (added at the start of M3): the turning page is lit by its bend. Its surface normal in the turning plane is (−sin φ, cos φ); with a light direction L tilted by an angle α from the viewer, brightness = 1 + strength·(|n·L| − cos α) on both faces, relative to a flat page, so a landed page matches the resting pages at any α (a page standing up darkens, one tilted towards the light brightens). Style: strength and light angle.
 - **Cast shadow** (added at the start of M3): the turning page casts a soft shadow onto the resting pages. A second grid mesh, drawn between the resting pages and the turning page, runs the same bend but puts each point on the book at x + offset·z on its row (no lift), with an alpha that grows with z. It is clipped to the pages under the sheet (one half on a cover turn), and points past the fold where a row's shadow turns back on itself stay at the fold, so it never darkens twice. Style: shadow colour (its alpha is the strength) and offset.
+- **Lifting off the stack:** the turning sheet starts on top of the stack it lies on and lands on top of the other one (§4.1 Thickness); its cast shadow falls on each stack at that stack's height.
 - **Draw order:** the turning page is drawn above both resting pages. The pages under it already show the next spread's content during the turn.
 
 #### 4.3 Covers
@@ -168,7 +170,7 @@ Automated unless noted:
 
 - Input inside pages (interactive page scenes and the reference's input handover).
 - Dragging a page corner with the mouse to turn it.
-- The page-stack edge that grows and shrinks (not chosen for v1), and a squash on landing.
+- A squash on landing. (The page-stack edge was out of scope here until M3; it is now §4.1 Thickness.)
 - A real 3D book (`MeshInstance3D`).
 - The reference's global `BookAPI`, its own camera, and changing scene on close.
 - Editor tools beyond registering the node.
