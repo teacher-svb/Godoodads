@@ -74,6 +74,9 @@ public partial class ClipRecorder : Node
     /// <summary>Clip length in seconds, from <c>godooclip/clip_seconds</c>.</summary>
     public double ClipSeconds { get; private set; }
 
+    /// <summary>Seconds of audio at the end of a clip (<c>godooclip/audio_seconds</c>, capped at the clip length).</summary>
+    public double AudioSeconds { get; private set; }
+
     /// <summary>True while ffmpeg runs and frames are captured.</summary>
     public bool IsRecording => _pipe != null && !_stopped && !_failed;
     /// <summary>The ffmpeg encoder in use, or None.</summary>
@@ -165,7 +168,11 @@ public partial class ClipRecorder : Node
         AddChild(_viewport, false, InternalMode.Front);
         _onData = Callable.From<byte[]>(OnData);
 
-        if (ProjectSettings.GetSetting(ClipSettings.RecordAudioKey, ClipSettings.DefaultRecordAudio).AsBool())
+        AudioSeconds = ClipSettings.SanitizeAudioSeconds(
+            ProjectSettings.GetSetting(ClipSettings.AudioSecondsKey, ClipSettings.DefaultAudioSeconds).AsDouble(),
+            ClipSeconds);
+        if (AudioSeconds > 0
+            && ProjectSettings.GetSetting(ClipSettings.RecordAudioKey, ClipSettings.DefaultRecordAudio).AsBool())
             StartAudio();
     }
 
@@ -343,7 +350,7 @@ public partial class ClipRecorder : Node
         if (rate <= 0) return;
         _capture = new AudioEffectCapture { BufferLength = 0.5f };
         AudioServer.AddBusEffect(0, _capture);
-        _audio = new PcmRing(rate, ClipSeconds + 2);
+        _audio = new PcmRing(rate, ClipSettings.AudioRingSeconds(AudioSeconds, ClipSeconds));
         _audioClock = new AudioClock(rate, ClipSeconds + 2); // the fit spans the whole clip
         var capture = _capture;
         _pull = new AudioPull(capture.GetFramesAvailable, capture.GetBuffer, capture.GetDiscardedFrames);

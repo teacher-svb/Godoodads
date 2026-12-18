@@ -91,7 +91,7 @@ An `EditorExportPlugin` copies ffmpeg next to the executable only for presets wi
 
 ### 5. Settings
 
-Project settings under `godooclip/`: clip size (default 854×480), fps (default 20), clip length in seconds (default 30), record audio (default on), ffmpeg path, feature tag (M3). The defaults keep a clip small (board decision 2026-12-18, `clp-m0-clip-size`: about 45% of the size at 960×540, 30 fps, CRF 23). The recorder reads them with defaults, so it works with the plugin disabled.
+Project settings under `godooclip/`: clip size (default 854×480), fps (default 20), clip length in seconds (default 30), record audio (default on), audio length in seconds (default −1: the whole clip; N keeps only the clip's last N s of sound, with silence before, and an audio ring of N s; 0 records none; board decision 2026-12-18, `clp-m1-audio-length`), ffmpeg path, feature tag (M3). The defaults keep a clip small (board decision 2026-12-18, `clp-m0-clip-size`: about 45% of the size at 960×540, 30 fps, CRF 23). The recorder reads them with defaults, so it works with the plugin disabled.
 
 ---
 

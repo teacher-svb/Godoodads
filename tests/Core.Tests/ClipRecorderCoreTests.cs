@@ -207,3 +207,23 @@ public class ClipFfmpegArgsTests
         Assert.Equal(1, ClipSettings.SanitizeSeconds(0.2));
     }
 }
+
+public class ClipAudioSecondsTests
+{
+    [Theory]
+    [InlineData(-1, 30, 30)]           // default: the whole clip
+    [InlineData(double.NaN, 30, 30)]
+    [InlineData(0, 30, 0)]             // no audio
+    [InlineData(5, 30, 5)]
+    [InlineData(45, 30, 30)]           // capped at the clip
+    public void AudioSecondsAreCappedAtTheClip(double audio, double clip, double expected) =>
+        Assert.Equal(expected, ClipSettings.SanitizeAudioSeconds(audio, clip));
+
+    [Fact]
+    public void RingHoldsTheClipWithSlackOrExactlyTheAudioKept()
+    {
+        Assert.Equal(32, ClipSettings.AudioRingSeconds(30, 30));
+        Assert.Equal(5, ClipSettings.AudioRingSeconds(5, 30));
+        Assert.Equal(-1, ClipSettings.DefaultAudioSeconds);
+    }
+}

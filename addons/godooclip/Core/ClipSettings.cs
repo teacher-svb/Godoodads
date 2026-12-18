@@ -14,12 +14,15 @@ public static class ClipSettings
     public const string ClipSecondsKey = "godooclip/clip_seconds";
     public const string FfmpegPathKey = "godooclip/ffmpeg_path";
     public const string RecordAudioKey = "godooclip/record_audio";
+    public const string AudioSecondsKey = "godooclip/audio_seconds";
 
     public static readonly Vector2I DefaultClipSize = new(854, 480);
     public const int DefaultFps = 20;
     public const double DefaultClipSeconds = 30;
     public const string DefaultFfmpegPath = "";
     public const bool DefaultRecordAudio = true;
+    /// <summary>Negative: the audio covers the whole clip.</summary>
+    public const double DefaultAudioSeconds = -1;
 
     public const int MinSide = 16;
     public const int MaxSide = 4096;
@@ -38,6 +41,20 @@ public static class ClipSettings
     /// <summary>At least one second; NaN and non-positive values give the default.</summary>
     public static double SanitizeSeconds(double seconds) =>
         double.IsFinite(seconds) && seconds > 0 ? Math.Max(1, seconds) : DefaultClipSeconds;
+
+    /// <summary>
+    /// Seconds of audio a clip keeps, at its end (board decision 2026-12-18, <c>clp-m1-audio-length</c>):
+    /// negative or NaN keeps the whole clip, 0 keeps none, anything else is capped at the clip length.
+    /// </summary>
+    public static double SanitizeAudioSeconds(double audioSeconds, double clipSeconds) =>
+        double.IsNaN(audioSeconds) || audioSeconds < 0 ? clipSeconds : Math.Min(audioSeconds, clipSeconds);
+
+    /// <summary>
+    /// Seconds the audio ring holds: the clip plus 2 s of slack (the video ring can hold up to one GOP more)
+    /// for whole-clip audio, else exactly the audio kept, so only the clip's last seconds are audible.
+    /// </summary>
+    public static double AudioRingSeconds(double audioSeconds, double clipSeconds) =>
+        audioSeconds >= clipSeconds ? clipSeconds + 2 : audioSeconds;
 
     static int Even(int v) => v & ~1;
 }

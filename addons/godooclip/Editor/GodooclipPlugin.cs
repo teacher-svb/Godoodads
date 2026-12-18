@@ -22,6 +22,9 @@ public partial class GodooclipPlugin : EditorPlugin
             PropertyHint.Range, "1,300,1,suffix:s");
         Register(ClipSettings.RecordAudioKey, ClipSettings.DefaultRecordAudio, Variant.Type.Bool,
             PropertyHint.None, "");
+        // -1: audio for the whole clip; N: only the clip's last N seconds have sound (silence before).
+        Register(ClipSettings.AudioSecondsKey, ClipSettings.DefaultAudioSeconds, Variant.Type.Float,
+            PropertyHint.Range, "-1,300,0.5,suffix:s");
         Register(ClipSettings.FfmpegPathKey, ClipSettings.DefaultFfmpegPath, Variant.Type.String,
             PropertyHint.GlobalFile, "");
     }
