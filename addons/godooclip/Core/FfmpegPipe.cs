@@ -22,7 +22,7 @@ public sealed class FfmpegPipe
 
     readonly string _executable;
     readonly IReadOnlyList<string> _arguments;
-    readonly FrameSlot<byte[]> _slot;
+    readonly FrameSlot<CapturedFrame> _slot;
     readonly TsClipRing _ring;
     readonly FramePacer _pacer;
     readonly Queue<string> _stderrTail = new();
@@ -36,7 +36,7 @@ public sealed class FfmpegPipe
     long _framesSent, _repeats, _skipped;
 
     public FfmpegPipe(string executable, IReadOnlyList<string> arguments, int fps, int maxCatchUp,
-        FrameSlot<byte[]> slot, TsClipRing ring)
+        FrameSlot<CapturedFrame> slot, TsClipRing ring)
     {
         _executable = executable ?? throw new ArgumentNullException(nameof(executable));
         _arguments = arguments ?? throw new ArgumentNullException(nameof(arguments));
@@ -74,6 +74,41 @@ public sealed class FfmpegPipe
                 return _process.PeakWorkingSet64;
             }
             catch (Exception) { return 0; }
+        }
+    }
+
+    // Written by the writer thread, read by others: doubles as long bits for atomic access.
+    long _startSecondsBits = BitConverter.DoubleToInt64Bits(double.NaN);
+    long _meanDelayBits;
+
+    /// <summary>
+    /// Clock time (<see cref="ClipClock.Now"/>) of frame 0, NaN before the first frame. Frame k of the stream
+    /// was sent at this plus k / fps.
+    /// </summary>
+    public double StartSeconds => BitConverter.Int64BitsToDouble(Interlocked.Read(ref _startSecondsBits));
+
+    /// <summary>
+    /// Mean age of the sent content: from a frame's readback request to the tick that sent it, repeats included.
+    /// Subtract it from a tick's time to get the time the picture showed in the game.
+    /// </summary>
+    public double MeanContentDelay => BitConverter.Int64BitsToDouble(Interlocked.Read(ref _meanDelayBits));
+
+    // (first stream frame after the skip, ticks skipped so far): stream frames and clock ticks part after a skip.
+    readonly List<(long Frame, long Skipped)> _skips = new();
+
+    /// <summary>
+    /// The clock tick that sent stream frame <paramref name="frame"/>: the frame number plus the ticks skipped
+    /// before it (<see cref="FramePacer"/> skips after a stall longer than the clip). Its time is
+    /// <see cref="StartSeconds"/> + tick / fps.
+    /// </summary>
+    public long TickOfFrame(long frame)
+    {
+        lock (_skips)
+        {
+            long skipped = 0;
+            foreach (var (from, total) in _skips)
+                if (frame >= from) skipped = total;
+            return frame + skipped;
         }
     }
 
@@ -152,7 +187,8 @@ public sealed class FfmpegPipe
     void WriteLoop()
     {
         var clock = new Stopwatch();
-        byte[] last = null;
+        double start = 0, delaySum = 0;
+        CapturedFrame last = null;
         Stream stdin = _process.StandardInput.BaseStream;
         try
         {
@@ -167,9 +203,14 @@ public sealed class FfmpegPipe
                         continue;
                     }
                     clock.Start();
+                    start = ClipClock.Now;
+                    Interlocked.Exchange(ref _startSecondsBits, BitConverter.DoubleToInt64Bits(start));
                 }
                 double t = clock.Elapsed.TotalSeconds;
+                long skippedBefore = _pacer.Skipped;
                 int due = _pacer.Due(t);
+                if (_pacer.Skipped != skippedBefore)
+                    lock (_skips) _skips.Add((_pacer.Sent, _pacer.Skipped));
                 if (due == 0)
                 {
                     int ms = (int)Math.Ceiling(_pacer.SecondsUntilNext(t) * 1000);
@@ -179,10 +220,13 @@ public sealed class FfmpegPipe
                 // The very first frame counts as fresh: it was taken above.
                 var fresh = _pacer.Sent == 0 ? last : _slot.Take();
                 if (fresh != null) last = fresh;
+                long firstTick = _pacer.Sent + _pacer.Skipped;
                 int written = 0;
                 while (written < due && !_stopping)
                 {
-                    stdin.Write(last, 0, last.Length);
+                    stdin.Write(last.Data, 0, last.Data.Length);
+                    double tick = start + (firstTick + written) / (double)_pacer.Fps;
+                    delaySum += tick - last.CaptureSeconds;
                     written++;
                 }
                 _pacer.Record(written, fresh != null);
@@ -190,6 +234,8 @@ public sealed class FfmpegPipe
                 Interlocked.Exchange(ref _framesSent, _pacer.Sent);
                 Interlocked.Exchange(ref _repeats, _pacer.Repeats);
                 Interlocked.Exchange(ref _skipped, _pacer.Skipped);
+                if (_pacer.Sent > 0)
+                    Interlocked.Exchange(ref _meanDelayBits, BitConverter.DoubleToInt64Bits(delaySum / _pacer.Sent));
             }
         }
         catch (IOException) { } // the process closed the pipe; the reader sees the end

@@ -76,6 +76,27 @@ public static class FfmpegArgs
     }
 
     /// <summary>
+    /// Arguments for the save step (brief godooclip §4.3): the clip's MPEG-TS from <paramref name="videoPath"/>
+    /// copied as is, raw stereo float audio at <paramref name="sampleRate"/> from stdin encoded as AAC, into an
+    /// MP4 at <paramref name="outputPath"/>. ffmpeg shifts each input to start at 0, so the audio must start
+    /// at the clip's first frame. <c>-shortest</c> trims the audio to the video.
+    /// </summary>
+    public static List<string> BuildMux(string videoPath, int sampleRate, string outputPath)
+    {
+        string rate = sampleRate.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return new List<string>
+        {
+            "-hide_banner", "-loglevel", "warning", "-y",
+            "-i", videoPath,
+            "-f", "f32le", "-ar", rate, "-ac", "2", "-i", "pipe:0",
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "96k",
+            "-shortest", "-movflags", "+faststart",
+            "-f", "mp4", outputPath,
+        };
+    }
+
+    /// <summary>
     /// The ffmpeg executable: <paramref name="setting"/> when it is set (an absolute path, already
     /// globalised) and exists, else next to the game's executable, else the first match on PATH. Null if
     /// none exists. <paramref name="settingMissing"/> is true when a set path was not found, so the caller can

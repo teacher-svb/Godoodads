@@ -39,7 +39,9 @@ public partial class ClipRecorder : Node
     ClipEncoder _encoder;
     Task<StartResult> _starting;
     FfmpegPipe _pipe;
-    FrameSlot<byte[]> _slot;
+    FrameSlot<CapturedFrame> _slot;
+    // Request times of the readbacks in flight; callbacks arrive in request order.
+    readonly System.Collections.Generic.Queue<double> _requestTimes = new();
     TsClipRing _ring;
 
     bool _failed;
@@ -187,6 +189,7 @@ public partial class ClipRecorder : Node
             return;
         }
         long start = Stopwatch.GetTimestamp();
+        _requestTimes.Enqueue(ClipClock.Now);
         var err = _rd.TextureGetDataAsync(_rdTexture, 0, _onData);
         _requestTicks += Stopwatch.GetTimestamp() - start;
         if (err != Error.Ok)
@@ -237,7 +240,7 @@ public partial class ClipRecorder : Node
             return; // not resized yet
         _frameBytes = ClipSize.X * ClipSize.Y * bpp;
 
-        _slot = new FrameSlot<byte[]>();
+        _slot = new FrameSlot<CapturedFrame>();
         _ring = new TsClipRing(ClipSeconds);
         string ffmpeg = _ffmpegPath, pixFmt = _pixFmt;
         int width = ClipSize.X, height = ClipSize.Y, fps = Fps;
@@ -261,13 +264,14 @@ public partial class ClipRecorder : Node
     void OnData(byte[] data)
     {
         _inFlight--;
+        double requested = _requestTimes.Count > 0 ? _requestTimes.Dequeue() : ClipClock.Now;
         if (_stopped || _failed || _slot == null) return;
         if (data == null || data.Length != _frameBytes)
         {
             Fail($"godooclip: readback returned {data?.Length ?? 0} bytes, expected {_frameBytes}; not recording.");
             return;
         }
-        _slot.Put(data);
+        _slot.Put(new CapturedFrame(data, requested));
     }
 
     /// <summary>Stops ffmpeg first, so the error can carry its complete stderr tail, then reports once.</summary>

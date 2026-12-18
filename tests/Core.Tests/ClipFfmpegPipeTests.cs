@@ -30,7 +30,9 @@ public sealed class ClipFfmpegPipeTests : IDisposable
         return path;
     }
 
-    static FfmpegPipe Pipe(string exe, FrameSlot<byte[]> slot, int fps = 50, params string[] args) =>
+    static CapturedFrame F(byte[] data) => new(data, ClipClock.Now);
+
+    static FfmpegPipe Pipe(string exe, FrameSlot<CapturedFrame> slot, int fps = 50, params string[] args) =>
         new(exe, args, fps, fps * 30, slot, new TsClipRing(30));
 
     [Fact]
@@ -39,12 +41,12 @@ public sealed class ClipFfmpegPipeTests : IDisposable
         if (!Unix) return;
         string received = Path.Combine(_dir, "received.bin");
         string exe = Script("sink.sh", "exec cat > \"$1\"");
-        var slot = new FrameSlot<byte[]>();
+        var slot = new FrameSlot<CapturedFrame>();
         var pipe = Pipe(exe, slot, 50, received);
         Assert.True(pipe.Start(out var error), error);
 
         var watch = Stopwatch.StartNew();
-        slot.Put(new byte[] { 1, 2, 3, 4 });
+        slot.Put(F(new byte[] { 1, 2, 3, 4 }));
         Thread.Sleep(1000);
         pipe.Stop();
         double seconds = watch.Elapsed.TotalSeconds;
@@ -62,12 +64,12 @@ public sealed class ClipFfmpegPipeTests : IDisposable
     {
         if (!Unix) return;
         string received = Path.Combine(_dir, "received.bin");
-        var slot = new FrameSlot<byte[]>();
+        var slot = new FrameSlot<CapturedFrame>();
         var pipe = Pipe(Script("sink.sh", "exec cat > \"$1\""), slot, 20, received);
         Assert.True(pipe.Start(out var error), error);
         for (byte i = 1; i <= 10; i++)
         {
-            slot.Put(new byte[] { i });
+            slot.Put(F(new byte[] { i }));
             Thread.Sleep(50);
         }
         pipe.Stop();
@@ -81,13 +83,49 @@ public sealed class ClipFfmpegPipeTests : IDisposable
     }
 
     [Fact]
+    public void StartTimeAndContentDelayFollowTheFrames()
+    {
+        if (!Unix) return;
+        var slot = new FrameSlot<CapturedFrame>();
+        var pipe = Pipe(Script("sink.sh", "exec cat > /dev/null"), slot, 50);
+        Assert.True(pipe.Start(out _));
+        Assert.True(double.IsNaN(pipe.StartSeconds));
+        double put = ClipClock.Now;
+        slot.Put(new CapturedFrame(new byte[4], put - 0.1)); // requested 0.1 s before it arrived
+        Thread.Sleep(1000);
+        pipe.Stop();
+        Assert.InRange(pipe.StartSeconds - put, 0, 0.05);
+        // One frame repeated for ~1 s: its age grows from 0.1 to ~1.1 s, so the mean is ~0.6 s.
+        Assert.InRange(pipe.MeanContentDelay, 0.5, 0.7);
+        Assert.Equal(25, pipe.TickOfFrame(25));
+    }
+
+    [Fact]
+    public void TicksSkippedAfterAStallShiftLaterFrames()
+    {
+        if (!Unix) return;
+        var slot = new FrameSlot<CapturedFrame>();
+        // Reads nothing for 1 s: the writer blocks on the full pipe, then must skip beyond its cap of 5.
+        var pipe = new FfmpegPipe(Script("slow.sh", "sleep 1\nexec cat > /dev/null"), Array.Empty<string>(), 50, 5,
+            slot, new TsClipRing(30));
+        Assert.True(pipe.Start(out _));
+        slot.Put(F(new byte[512 * 1024]));
+        Thread.Sleep(1800);
+        pipe.Stop();
+        Assert.True(pipe.FramesSkipped > 0, "no skip");
+        long last = pipe.FramesSent - 1;
+        Assert.Equal(last + pipe.FramesSkipped, pipe.TickOfFrame(last));
+        Assert.Equal(0, pipe.TickOfFrame(0));
+    }
+
+    [Fact]
     public void StopClosesStdinAndReturnsQuickly()
     {
         if (!Unix) return;
-        var slot = new FrameSlot<byte[]>();
+        var slot = new FrameSlot<CapturedFrame>();
         var pipe = Pipe(Script("sink.sh", "exec cat > /dev/null"), slot);
         Assert.True(pipe.Start(out _));
-        slot.Put(new byte[16]);
+        slot.Put(F(new byte[16]));
         Thread.Sleep(200);
         var watch = Stopwatch.StartNew();
         pipe.Stop();
@@ -100,11 +138,11 @@ public sealed class ClipFfmpegPipeTests : IDisposable
     public void StopKillsAProcessThatIgnoresStdin()
     {
         if (!Unix) return;
-        var slot = new FrameSlot<byte[]>();
+        var slot = new FrameSlot<CapturedFrame>();
         // Never reads stdin: the writer blocks once the pipe buffer is full.
         var pipe = Pipe(Script("deaf.sh", "exec sleep 30"), slot);
         Assert.True(pipe.Start(out _));
-        slot.Put(new byte[256 * 1024]);
+        slot.Put(F(new byte[256 * 1024]));
         Thread.Sleep(300);
         var watch = Stopwatch.StartNew();
         pipe.Stop(graceMs: 300);
@@ -117,7 +155,7 @@ public sealed class ClipFfmpegPipeTests : IDisposable
     public void EarlyExitIsReportedWithStderr()
     {
         if (!Unix) return;
-        var slot = new FrameSlot<byte[]>();
+        var slot = new FrameSlot<CapturedFrame>();
         var pipe = Pipe(Script("crash.sh", "echo 'Unknown encoder' >&2\necho 'second line' >&2\nexit 3"), slot);
         Assert.True(pipe.Start(out _));
         var watch = Stopwatch.StartNew();
@@ -130,7 +168,7 @@ public sealed class ClipFfmpegPipeTests : IDisposable
     [Fact]
     public void StartFailsForAMissingExecutable()
     {
-        var pipe = Pipe(Path.Combine(_dir, "no-such-ffmpeg"), new FrameSlot<byte[]>());
+        var pipe = Pipe(Path.Combine(_dir, "no-such-ffmpeg"), new FrameSlot<CapturedFrame>());
         Assert.False(pipe.Start(out var error));
         Assert.False(string.IsNullOrEmpty(error));
         pipe.Stop(); // nothing started: no-op
@@ -143,7 +181,7 @@ public sealed class ClipFfmpegPipeTests : IDisposable
         string fixture = Path.Combine(AppContext.BaseDirectory, "Fixtures", "clip_testsrc_5s.ts");
         var ring = new TsClipRing(2);
         var pipe = new FfmpegPipe(Script("ts.sh", "cat \"$1\"\nexec cat > /dev/null"), new[] { fixture }, 30, 900,
-            new FrameSlot<byte[]>(), ring);
+            new FrameSlot<CapturedFrame>(), ring);
         Assert.True(pipe.Start(out _));
         var watch = Stopwatch.StartNew();
         while (ring.GopCount < 3 && watch.ElapsedMilliseconds < 3000) Thread.Sleep(10);

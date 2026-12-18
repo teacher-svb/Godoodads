@@ -1,0 +1,223 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using Godot;
+using Godoodads.Clip.Core;
+using Xunit;
+
+namespace Godoodads.Tests;
+
+// Brief godooclip §4.3: the audio ring, the shared clock, and the mux into .mp4.
+public class ClipPcmRingTests
+{
+    static Vector2[] Frames(int from, int count) =>
+        Enumerable.Range(from, count).Select(i => new Vector2(i, -i)).ToArray();
+
+    [Fact]
+    public void ReadsBackWhatWasAppendedWithAbsoluteIndices()
+    {
+        var ring = new PcmRing(10, 1); // 10 frames
+        ring.Append(Frames(0, 4));
+        ring.Append(Frames(4, 3));
+        Assert.Equal(7, ring.TotalFrames);
+        Assert.Equal(0, ring.OldestFrame);
+        Assert.Equal(new float[] { 2, -2, 3, -3, 4, -4 }, ring.Read(2, 3));
+    }
+
+    [Fact]
+    public void KeepsOnlyTheNewestFramesAndPadsTheRestWithSilence()
+    {
+        var ring = new PcmRing(10, 1);
+        ring.Append(Frames(0, 25));
+        Assert.Equal(25, ring.TotalFrames);
+        Assert.Equal(15, ring.OldestFrame);
+        // 13, 14 are gone, 15..24 held, 25, 26 not recorded yet.
+        Assert.Equal(new float[] { 0, 0, 0, 0, 15, -15, 16, -16 }, ring.Read(13, 4));
+        Assert.Equal(new float[] { 24, -24, 0, 0, 0, 0 }, ring.Read(24, 3));
+        Assert.Equal(new float[] { 0, 0, 0, 0 }, ring.Read(-5, 2));
+    }
+
+    [Fact]
+    public void AnAppendLongerThanTheRingKeepsItsTail()
+    {
+        var ring = new PcmRing(4, 1);
+        ring.Append(Frames(0, 9));
+        Assert.Equal(9, ring.TotalFrames);
+        Assert.Equal(new float[] { 5, -5, 6, -6, 7, -7, 8, -8 }, ring.Read(5, 4));
+    }
+
+    [Fact]
+    public void ClearStartsOver()
+    {
+        var ring = new PcmRing(4, 1);
+        ring.Append(Frames(0, 3));
+        ring.Clear();
+        Assert.Equal(0, ring.TotalFrames);
+        Assert.Equal(new float[2], ring.Read(0, 1));
+    }
+}
+
+public class ClipAudioClockTests
+{
+    [Fact]
+    public void MedianOfAnchorsIgnoresMixJitter()
+    {
+        var clock = new AudioClock(48000, window: 5);
+        // True offset 100 s; anchors jitter by a mix chunk, one outlier.
+        double[] jitter = { 0.002, -0.004, 0.001, 0.300, -0.001 };
+        for (int i = 0; i < jitter.Length; i++)
+        {
+            long index = 48000L * (i + 1);
+            clock.AddAnchor(index, 100 + index / 48000.0 + jitter[i]);
+        }
+        Assert.Equal(100.001, clock.Offset, 9);
+        Assert.Equal(48000 * 2 + 48, clock.IndexAt(102.002));
+        Assert.Equal(100.001 + 1.5, clock.TimeOf(72000), 9);
+    }
+
+    [Fact]
+    public void OnlyRecentAnchorsCount()
+    {
+        var clock = new AudioClock(1000, window: 3);
+        for (int i = 0; i < 3; i++) clock.AddAnchor(i * 1000, 10 + i);
+        for (int i = 3; i < 6; i++) clock.AddAnchor(i * 1000, 10.5 + i); // the audio clock slipped 0.5 s
+        Assert.Equal(10.5, clock.Offset, 9);
+    }
+
+    [Fact]
+    public void NoAnchorsNoOffset()
+    {
+        var clock = new AudioClock(48000);
+        Assert.False(clock.HasAnchors);
+        Assert.Throws<InvalidOperationException>(() => clock.Offset);
+    }
+
+    [Fact]
+    public void ClipClockMapsPtsAndTicksToShownTime()
+    {
+        // Frame 0 at PTS 126000; at 20 fps a frame is 4500 PTS units.
+        Assert.Equal(40, ClipClock.FrameOfPts(126000, 126000 + 40 * 4500, 20));
+        // Tick 40 at 20 fps is 2 s after the start; content was 0.08 s old on average.
+        Assert.Equal(1000 + 2 - 0.08, ClipClock.ShownAt(1000, 40, 20, 0.08), 9);
+    }
+
+    [Fact]
+    public void RingReportsFirstPtsAndSnapshotStart()
+    {
+        var data = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "clip_testsrc_5s.ts"));
+        var ring = new TsClipRing(2);
+        Assert.Equal(-1, ring.FirstPts);
+        ring.Append(data);
+        Assert.Equal(126000, ring.FirstPts); // ffmpeg's 1.4 s start
+        ring.Snapshot(out long start);
+        // The 2 s ring keeps the GOPs from keyframe 2 (second 2 of the fixture).
+        Assert.Equal(126000 + 2 * 90000, start);
+        Assert.Equal(60, ClipClock.FrameOfPts(ring.FirstPts, start, 30));
+        new TsClipRing(1).Snapshot(out long empty);
+        Assert.Equal(-1, empty);
+    }
+}
+
+public sealed class ClipMuxTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "godooclip-mux-" + Guid.NewGuid().ToString("N"));
+
+    public ClipMuxTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+
+    static string OnPath(string name) =>
+        FfmpegArgs.Locate("", "", System.Environment.GetEnvironmentVariable("PATH"), OperatingSystem.IsWindows(), File.Exists, out _)
+            is string ffmpeg ? Path.Combine(Path.GetDirectoryName(ffmpeg)!, OperatingSystem.IsWindows() ? name + ".exe" : name) : null;
+
+    [Fact]
+    public void MuxArgumentsCopyVideoAndEncodeAacFromStdin()
+    {
+        var mux = FfmpegArgs.BuildMux("/tmp/clip a.ts", 48000, "/tmp/out b.mp4");
+        Assert.Equal("/tmp/clip a.ts", mux[mux.IndexOf("-i") + 1]);
+        Assert.Equal("pipe:0", mux[mux.LastIndexOf("-i") + 1]);
+        Assert.Equal("f32le", mux[mux.IndexOf("-f") + 1]);
+        Assert.Equal("48000", mux[mux.IndexOf("-ar") + 1]);
+        Assert.Equal("copy", mux[mux.IndexOf("-c:v") + 1]);
+        Assert.Equal("aac", mux[mux.IndexOf("-c:a") + 1]);
+        Assert.Contains("-shortest", mux);
+        Assert.Equal("/tmp/out b.mp4", mux[^1]);
+    }
+
+    [Fact]
+    public void RunFeedsStdinAndReportsExitAndStderr()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        string received = Path.Combine(_dir, "in.bin");
+        string script = Path.Combine(_dir, "stub.sh");
+        File.WriteAllText(script, "#!/bin/sh\ncat > \"$1\"\necho done >&2\nexit 4\n");
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var input = new byte[3 * 1024 * 1024]; // larger than a pipe buffer
+        input[^1] = 7;
+        int code = FfmpegRun.Run(script, new[] { received }, input, 10000, out string stderr);
+        Assert.Equal(4, code);
+        Assert.Equal("done", stderr);
+        var got = File.ReadAllBytes(received);
+        Assert.Equal(input.Length, got.Length);
+        Assert.Equal(7, got[^1]);
+    }
+
+    [Fact]
+    public void RunTimesOutAndKills()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        string script = Path.Combine(_dir, "hang.sh");
+        File.WriteAllText(script, "#!/bin/sh\nexec sleep 30\n");
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var watch = Stopwatch.StartNew();
+        Assert.Equal(-1, FfmpegRun.Run(script, Array.Empty<string>(), new byte[16], 300, out string stderr));
+        Assert.Contains("timed out", stderr);
+        Assert.True(watch.ElapsedMilliseconds < 4000, $"{watch.ElapsedMilliseconds} ms");
+        Assert.Equal(-1, FfmpegRun.Run(Path.Combine(_dir, "missing"), Array.Empty<string>(), default, 1000, out _));
+    }
+
+    [Fact]
+    public void RealFfmpegMuxesTheFixtureWithATone()
+    {
+        string ffmpeg = OnPath("ffmpeg"), ffprobe = OnPath("ffprobe");
+        if (ffmpeg == null || ffprobe == null || !File.Exists(ffprobe)) return; // needs ffmpeg on PATH
+
+        var ring = new TsClipRing(2);
+        ring.Append(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "clip_testsrc_5s.ts")));
+        string ts = Path.Combine(_dir, "clip.ts"), mp4 = Path.Combine(_dir, "clip with space.mp4");
+        File.WriteAllBytes(ts, ring.Snapshot());
+
+        const int rate = 48000;
+        var samples = new float[rate * 4 * 2]; // 4 s, longer than the 3 s of video: -shortest trims it
+        for (int i = 0; i < samples.Length / 2; i++)
+            samples[2 * i] = samples[2 * i + 1] = 0.3f * MathF.Sin(2 * MathF.PI * 1000 * i / rate);
+
+        int code = FfmpegRun.Run(ffmpeg, FfmpegArgs.BuildMux(ts, rate, mp4),
+            MemoryMarshal.AsBytes(samples.AsSpan()).ToArray(), 30000, out string stderr);
+        Assert.True(code == 0, stderr);
+
+        var probe = Process.Start(new ProcessStartInfo(ffprobe)
+        {
+            ArgumentList = { "-v", "error", "-show_entries", "stream=codec_type,codec_name,start_time,duration",
+                "-of", "csv=p=0", mp4 },
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        })!;
+        string output = probe.StandardOutput.ReadToEnd();
+        probe.WaitForExit();
+        var lines = output.Trim().Split('\n').Select(l => l.Split(',')).ToDictionary(p => p[1], p => p);
+        Assert.Equal("h264", lines["video"][0]);
+        Assert.Equal("aac", lines["audio"][0]);
+        double V(string type, int col) => double.Parse(lines[type][col], CultureInfo.InvariantCulture);
+        // Both start at the clip start (aac priming may shift the audio by a few ms).
+        Assert.InRange(V("audio", 2) - V("video", 2), -0.03, 0.03);
+        Assert.InRange(V("video", 3), 2.9, 3.1);
+        Assert.InRange(V("audio", 3), 2.9, 3.15);
+    }
+}

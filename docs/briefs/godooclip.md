@@ -72,6 +72,9 @@ tools/fetch_ffmpeg.py   (M3)
 
 An `AudioEffectCapture` added to the Master bus at runtime keeps 30 s of PCM (about 11 MB). At save, a second ffmpeg run copies the video stream and adds the audio into an `.mp4`, in sync within one video frame.
 
+- **One clock** (`ClipClock`, Stopwatch seconds) for both streams. Audio: each pull of the capture buffer anchors the newest frame index to the time of the last mix; the median of the recent anchors maps any audio frame to the clock (`AudioClock`). Video: stream frame k was sent at tick k (plus the ticks skipped after a long stall) of the writer's clock; the picture it carries was requested on average `MeanContentDelay` earlier. So the clip's first frame showed at writer start + tick / fps − mean delay (`ClipClock.ShownAt`).
+- The mux reads the `.ts` snapshot from a temp file and the audio from stdin (f32le stereo), copies the video, encodes AAC 96 kbit/s and stops at the shorter stream. ffmpeg starts each input at 0, so the audio handed over starts at the clip's first frame, with silence where none was recorded.
+
 #### 4.4 Save flow and popup (M2)
 
 One autoload with `SaveClip()`, a `ClipSaved` signal and a hook for extra files and text. The default popup on its own `CanvasLayer` asks for a message and shows the report folder `user://playtest/<timestamp>/` (clip, `message.txt`, extra files). It works with keyboard and controller. The game decides the trigger (Edugame: F9 / controller Select) and the pause.

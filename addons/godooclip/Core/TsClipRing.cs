@@ -40,6 +40,7 @@ public sealed class TsClipRing
     int _videoPid = -1;
 
     bool _hasPts;
+    long _firstPts = -1;
     long _lastRawPts;
     long _lastPts;
 
@@ -63,6 +64,12 @@ public sealed class TsClipRing
     long _skippedBytes;
 
     public int GopCount { get { lock (_gate) return _gops.Count; } }
+
+    /// <summary>
+    /// PTS of the first video frame since the start or <see cref="Clear"/>, or -1. Unwrapped PTS count on from
+    /// it, so <c>(pts − FirstPts) · fps / 90000</c> is a frame's number in the stream.
+    /// </summary>
+    public long FirstPts { get { lock (_gate) return _firstPts; } }
 
     public long BufferedBytes { get { lock (_gate) return _bufferedBytes; } }
 
@@ -120,12 +127,20 @@ public sealed class TsClipRing
     /// The buffered clip as one MPEG-TS stream: PAT, PMT, then every GOP. The open GOP is cut before its
     /// last video PES start, so only whole frames are written. Empty when no keyframe has arrived yet.
     /// </summary>
-    public byte[] Snapshot()
+    public byte[] Snapshot() => Snapshot(out _);
+
+    /// <summary>
+    /// <see cref="Snapshot()"/>, with the unwrapped PTS of its first frame (the first GOP's keyframe), or -1
+    /// when empty. With <see cref="FirstPts"/> it gives the clip's first frame as a frame count from the start.
+    /// </summary>
+    public byte[] Snapshot(out long startPts)
     {
         lock (_gate)
         {
+            startPts = -1;
             if (_gops.Count == 0 || _pat == null || _pmt == null)
                 return Array.Empty<byte>();
+            startPts = _gops.First.Value.Pts;
             long total = 2 * PacketSize;
             foreach (var gop in _gops)
                 total += gop == _gops.Last.Value ? gop.CompleteLength : gop.Length;
@@ -153,6 +168,7 @@ public sealed class TsClipRing
             _pat = _pmt = null;
             _pmtPid = _videoPid = -1;
             _hasPts = false;
+            _firstPts = -1;
         }
     }
 
@@ -245,6 +261,7 @@ public sealed class TsClipRing
         if (!_hasPts)
         {
             _hasPts = true;
+            _firstPts = raw;
             _lastRawPts = raw;
             _lastPts = raw;
             return raw;

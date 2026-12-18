@@ -1,13 +1,13 @@
 ---
 id: "clp-m0-capture-ffmpeg-2026-12-18"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T17:30:00.000Z"
-modified: "2026-12-18T16:00:00.000Z"
-completedAt: null
+modified: "2026-12-18T17:00:00.000Z"
+completedAt: "2026-12-18T17:00:00.000Z"
 labels: ["v1.0.0", "m0", "adapters", "runtime"]
 order: "c1"
 ---

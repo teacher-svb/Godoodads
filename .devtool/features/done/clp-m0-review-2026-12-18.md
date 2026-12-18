@@ -1,13 +1,13 @@
 ---
 id: "clp-m0-review-2026-12-18"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T16:30:00.000Z"
-modified: "2026-12-18T16:50:00.000Z"
-completedAt: null
+modified: "2026-12-18T17:00:00.000Z"
+completedAt: "2026-12-18T17:00:00.000Z"
 labels: ["v1.0.0", "m0", "review"]
 order: "c1"
 ---
@@ -44,3 +44,5 @@ Focus Godot first so it loads the new build (and enable the godooclip plugin und
 - **Repeated frames** (`clp-idea-capture-phase`): ~11% of the frames sent are repeats, even at high fps. This may cause slight stutter (check it in step 3).
 - **Separate render thread:** not supported, one warning (`clp-idea-separate-render-thread`).
 - **Housekeeping, outside godooclip:** CLAUDE.md names the Godot 4.7 binary, but only 4.7.2 is installed. Every editor run rewrites `Godoodads.csproj` to SDK 4.7.2 (backlog `repo-sdk-version-rewrite`). `.runsettings.example` has `--` inside an XML comment, which `dotnet test` rejects.
+
+- Board approved M0 on 2026-12-18.
