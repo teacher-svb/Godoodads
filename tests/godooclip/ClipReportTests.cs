@@ -135,4 +135,28 @@ public class ClipReportTests
         reporter.SetReportText("level", ""); // removed again
         Tree.Root.RemoveChild(reporter);
     }
+
+    [TestCase]
+    public async Task RecordsOnlyWhenEnabledOrStarted()
+    {
+        // godooclip/enabled is off by default (and in this project): the autoload starts no recorder.
+        AssertThat(ProjectSettings.GetSetting(Godoodads.Clip.Core.ClipSettings.EnabledKey, false).AsBool()).IsFalse();
+        var reporter = AutoFree(new ClipReporter());
+        Tree.Root.AddChild(reporter);
+        await Frame();
+        AssertThat(reporter.IsRecording).IsFalse();
+        AssertThat(reporter.Recorder).IsNull();
+        AssertThat(reporter.Report()).IsEqual(Error.Unavailable);
+
+        reporter.StartRecording();
+        reporter.StartRecording(); // twice: still one recorder
+        AssertThat(reporter.IsRecording).IsTrue();
+        AssertThat(reporter.GetChildCount()).IsEqual(1);
+        await Frame();
+        AssertThat(reporter.StopRecording()).IsEqual(Error.Ok);
+        AssertThat(reporter.Recorder).IsNull();
+        AssertThat(reporter.GetChildCount()).IsEqual(0);
+        AssertThat(reporter.StopRecording()).IsEqual(Error.Ok);
+        Tree.Root.RemoveChild(reporter);
+    }
 }

@@ -18,6 +18,9 @@ namespace Godoodads.Clip;
 /// <para>Extra files: handlers of <see cref="ReportCollecting"/> write into the folder (a save game, a log)
 /// before <c>message.txt</c> is written. <see cref="SetReportText"/> adds lines to every
 /// <c>message.txt</c> (level, player position, build).</para>
+/// <para>Recording starts by itself only when <c>godooclip/enabled</c> is on (default off); otherwise the
+/// game calls <see cref="StartRecording"/>, for example from a debug menu, and <see cref="StopRecording"/>.
+/// While nothing records, <see cref="Report"/> returns Unavailable.</para>
 /// <para>Not a GlobalClass, so GDScript reaches it by its autoload name <c>Godooclip</c>; C# uses
 /// <see cref="Instance"/>.</para>
 /// </remarks>
@@ -58,6 +61,7 @@ public partial class ClipReporter : Node
     /// <summary>The autoload, or null when it is not in the tree.</summary>
     public static ClipReporter Instance { get; private set; }
 
+    /// <summary>The running recorder, or null while not recording.</summary>
     public ClipRecorder Recorder { get; private set; }
 
     /// <summary>The default popup (created on the first <see cref="Report"/>).</summary>
@@ -77,12 +81,42 @@ public partial class ClipReporter : Node
     public override void _EnterTree()
     {
         Instance ??= this;
-        if (Recorder == null)
-        {
-            Recorder = new ClipRecorder { Name = "ClipRecorder" };
-            AddChild(Recorder);
-            Recorder.ClipSaved += OnClipSaved;
-        }
+    }
+
+    public override void _Ready()
+    {
+        if (ProjectSettings.GetSetting(ClipSettings.EnabledKey, ClipSettings.DefaultEnabled).AsBool())
+            StartRecording();
+    }
+
+    /// <summary>True while a recorder runs (from <c>godooclip/enabled</c> or <see cref="StartRecording"/>).</summary>
+    public bool IsRecording => Recorder != null;
+
+    /// <summary>
+    /// Starts recording (a new <see cref="ClipRecorder"/>; the ring starts empty). Nothing happens when it
+    /// already records. Under Compatibility the recorder turns itself off with its warning.
+    /// </summary>
+    public void StartRecording()
+    {
+        if (Recorder != null) return;
+        Recorder = new ClipRecorder { Name = "ClipRecorder" };
+        Recorder.ClipSaved += OnClipSaved;
+        AddChild(Recorder);
+    }
+
+    /// <summary>
+    /// Stops recording: ffmpeg ends and the buffered clip is dropped. Returns Busy while a report is in
+    /// progress (its clip is still being saved), else Ok.
+    /// </summary>
+    public Error StopRecording()
+    {
+        if (_pending != null) return Error.Busy;
+        if (Recorder == null) return Error.Ok;
+        var recorder = Recorder;
+        Recorder = null;
+        RemoveChild(recorder); // _ExitTree stops ffmpeg (and waits for a save of its own)
+        recorder.QueueFree();
+        return Error.Ok;
     }
 
     public override void _ExitTree()
@@ -116,6 +150,7 @@ public partial class ClipReporter : Node
 
     Error Start(string message)
     {
+        if (Recorder == null) return Error.Unavailable;
         if (_pending != null || Recorder.IsSaving) return Error.Busy;
         string root = ClipSettings.SanitizeReportFolder(
             ProjectSettings.GetSetting(ClipSettings.ReportFolderKey, ClipSettings.DefaultReportFolder).AsString());

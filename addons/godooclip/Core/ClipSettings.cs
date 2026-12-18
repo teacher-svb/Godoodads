@@ -16,6 +16,7 @@ public static class ClipSettings
     public const string RecordAudioKey = "godooclip/record_audio";
     public const string AudioSecondsKey = "godooclip/audio_seconds";
     public const string ReportFolderKey = "godooclip/report_folder";
+    public const string EnabledKey = "godooclip/enabled";
 
     public static readonly Vector2I DefaultClipSize = new(854, 480);
     public const int DefaultFps = 20;
@@ -25,6 +26,11 @@ public static class ClipSettings
     /// <summary>Negative: the audio covers the whole clip.</summary>
     public const double DefaultAudioSeconds = -1;
     public const string DefaultReportFolder = "user://playtest";
+    /// <summary>
+    /// Off: the autoload records nothing until the game calls <c>StartRecording()</c> (board decision
+    /// 2026-12-19, <c>clp-m2-save-popup</c>), so enabling the addon costs nothing by itself.
+    /// </summary>
+    public const bool DefaultEnabled = false;
 
     public const int MinSide = 16;
     public const int MaxSide = 4096;

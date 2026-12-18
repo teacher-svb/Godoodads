@@ -15,6 +15,8 @@ public partial class GodooclipPlugin : EditorPlugin
 {
     public override void _EnterTree()
     {
+        // Off: nothing records until the game calls Godooclip.StartRecording().
+        Register(ClipSettings.EnabledKey, ClipSettings.DefaultEnabled, Variant.Type.Bool, PropertyHint.None, "");
         Register(ClipSettings.ClipSizeKey, ClipSettings.DefaultClipSize, Variant.Type.Vector2I,
             PropertyHint.None, "");
         Register(ClipSettings.FpsKey, ClipSettings.DefaultFps, Variant.Type.Int,

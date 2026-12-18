@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Godot;
 using Godoodads.Clip;
 
@@ -18,7 +19,7 @@ namespace Godoodads.Demo.Clip;
 /// <c>--quit</c> (quit after that save or report); <c>--report-after=S</c> with <c>--report-message=M</c>
 /// (a report without the popup) or without it (the popup opens); <c>--screenshot=S,PATH</c> (save the
 /// window as PNG after S seconds); <c>--load=N</c> (N extra spinning cubes, as in the research of brief §10); <c>--no-recorder</c>
-/// (free the recorder, for the baseline); <c>--measure=W,S</c> (vsync off, then after W seconds of warm-up
+/// (do not start the recorder, for the baseline); <c>--measure=W,S</c> (vsync off, then after W seconds of warm-up
 /// collect S seconds of frame times and print one <c>godooclip measure:</c> line; quits afterwards unless a
 /// later save is pending). The saved path is printed.
 /// </remarks>
@@ -64,6 +65,9 @@ public partial class ClipDemo : Node3D
         _tick = new AudioStreamPlayer { Stream = MakeTick(), VolumeDb = -6 };
         AddChild(_tick);
         _reporter = ClipReporter.Instance;
+        bool record = !OS.GetCmdlineUserArgs().Contains("--no-recorder");
+        // godooclip/enabled is off in this project (the other demos record nothing): the demo starts it.
+        if (record) _reporter?.StartRecording();
         Recorder = _reporter?.Recorder;
         if (_reporter == null) GD.PushWarning("godooclip demo: the Godooclip autoload is missing (enable the plugin).");
         Recorder?.Connect(ClipRecorder.SignalName.ClipSaved, Callable.From<string, Error>(OnClipSaved));
@@ -91,9 +95,7 @@ public partial class ClipDemo : Node3D
             else if (arg.StartsWith("--load=")) AddLoad(arg["--load=".Length..].ToInt());
             else if (arg == "--no-recorder")
             {
-                // Freed before its first frame: no capture, no ffmpeg (the baseline of brief §8).
-                _reporter?.QueueFree();
-                _reporter = null;
+                // Never started (the baseline of brief §8): no capture, no ffmpeg.
                 Recorder = null;
             }
             else if (arg.StartsWith("--measure="))
