@@ -43,8 +43,9 @@ addons/godooclip/
   Core/        TS packet ring cut at keyframes, audio PCM ring (M1)
   Runtime/     ClipRecorder (capture, ffmpeg process, save), autoload and popup (M2)
   Editor/      Plugin: project settings, export hook (M3)
+  tools/       fetch_ffmpeg.py (M3; in the addon, so the zip carries it)
+  ffmpeg/      fetched builds: <platform>/ffmpeg(.exe), LICENSE.txt, NOTICE.txt (git-ignored, .gdignore)
 demo/godooclip/
-tools/fetch_ffmpeg.py   (M3)
 ```
 
 ---
@@ -102,11 +103,29 @@ As built (`clp-m2-save-popup`):
 
 An `EditorExportPlugin` copies ffmpeg next to the executable only for presets with the `playtest` feature. `tools/fetch_ffmpeg.py` downloads pinned LGPL builds with openh264 (Windows and Linux x64) into a git-ignored folder; ffmpeg is never committed. The licence text and the source link go into the export.
 
+**As built (M3, `clp-m3-export-ffmpeg`):**
+- **Feature gate:**
+  - The setting `godooclip/feature_tag` (default `playtest`) decides both halves.
+  - At export, `GodooclipExportPlugin` copies `ffmpeg(.exe)`, `ffmpeg-LICENSE.txt` and `ffmpeg-NOTICE.txt` next to the executable, for tagged Windows or Linux x86_64 presets only.
+  - At run time, an exported build (no `editor` feature) starts a recorder only with the tag.
+  - Godot's C# export compiles every script into one assembly, so a release export keeps the classes, which start nothing (board decision 2026-12-18). Editor runs always may record.
+- **Messages:**
+  - A tagged preset without fetched ffmpeg gets an error in the export log that names the fetch command.
+  - A tagged preset on another platform gets a warning.
+- **The fetch script:**
+  - `addons/godooclip/tools/fetch_ffmpeg.py`, standard library only, pins BtbN/FFmpeg-Builds `autobuild-2026-11-30-12-45` (FFmpeg n9.1-7-gb19b76de55) by sha256.
+  - A month-end build, because BtbN deletes its daily builds after a few weeks; `--update <tag>` prints new pins.
+  - It keeps only the binary and `LICENSE.txt`, and writes `NOTICE.txt`: the version, the source links (FFmpeg commit, the build scripts' commit) and the patent note.
+- **The builds:**
+  - LGPL **v3** (`--enable-version3`), no GPL parts, with `--enable-libopenh264`.
+  - They are static and large: `ffmpeg.exe` 138 MB, `ffmpeg` 146 MB (downloads 178 MB and 59 MB). Every playtest build grows by that.
+- **openh264 checked (2026-12-18):** a demo report with the fetched Linux build encoded with openh264: Constrained Baseline, 742 kbit/s at 854×480, 20 fps, about 2.8 MB per 30 s. It was the first openh264 run.
+
 ---
 
 ### 5. Settings
 
-Project settings under `godooclip/`: enabled (default off: record from the start), clip size (default 854×480), fps (default 20), clip length in seconds (default 30), report folder (default `user://playtest`), record audio (default on), audio length in seconds (default −1: the whole clip; N keeps only the clip's last N s of sound, with silence before, and an audio ring of N s; 0 records none; board decision 2026-12-18, `clp-m1-audio-length`), ffmpeg path, feature tag (M3). The defaults keep a clip small (board decision 2026-12-18, `clp-m0-clip-size`: about 45% of the size at 960×540, 30 fps, CRF 23). The recorder reads them with defaults, so it works with the plugin disabled.
+Project settings under `godooclip/`: enabled (default off: record from the start), clip size (default 854×480), fps (default 20), clip length in seconds (default 30), report folder (default `user://playtest`), record audio (default on), audio length in seconds (default −1: the whole clip; N keeps only the clip's last N s of sound, with silence before, and an audio ring of N s; 0 records none; board decision 2026-12-18, `clp-m1-audio-length`), ffmpeg path, feature tag (default `playtest`: exported builds record only with it, and only its presets get ffmpeg; M3). The defaults keep a clip small (board decision 2026-12-18, `clp-m0-clip-size`: about 45% of the size at 960×540, 30 fps, CRF 23). The recorder reads them with defaults, so it works with the plugin disabled.
 
 ---
 
@@ -117,7 +136,7 @@ Project settings under `godooclip/`: enabled (default off: record from the start
 3. The RD texture format differs per machine and per HDR setting; never assume RGBA8.
 4. Windows: a console process opens a window unless `CreateNoWindow` is set; a pipe that is not drained (stdout or stderr) blocks ffmpeg.
 5. x264 is GPL. Shipping it as a separate executable would be possible with the licence and source, but the board chose an LGPL build with openh264.
-6. **H.264 patents are not settled by the licence choice.** openh264's BSD licence covers copyright only. Cisco pays the H.264 patent royalties only for the openh264 binaries Cisco distributes itself; an ffmpeg build that compiles openh264 from source (as the usual LGPL builds do) is not covered. **Open board decision for M3:** accept the risk for playtest-only builds sent to a few testers, or have ffmpeg load Cisco's binary (`libopenh264` as a shared library downloaded from Cisco), or use a patent-free codec (VP8/VP9/AV1 cost far more CPU, §10).
+6. **H.264 patents are not settled by the licence choice.** openh264's BSD licence covers copyright only. Cisco pays the H.264 patent royalties only for the openh264 binaries Cisco distributes itself; an ffmpeg build that compiles openh264 from source (as the usual LGPL builds do) is not covered. The options were: accept the risk for playtest-only builds sent to a few testers; have ffmpeg load Cisco's binary (`libopenh264` as a shared library downloaded from Cisco); or use a patent-free codec (VP8/VP9/AV1 cost far more CPU, §10). **Board decision 2026-12-18 (M3):** accept the risk for playtest builds, and say so in the README and in `ffmpeg-NOTICE.txt`.
 7. SmartScreen and antivirus may react to a bundled `ffmpeg.exe` (checked on the Edugame card `addon-playtest-clip-windows-test`).
 
 ---

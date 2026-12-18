@@ -21,6 +21,8 @@ namespace Godoodads.Clip;
 /// <para>Recording starts by itself only when <c>godooclip/enabled</c> is on (default off); otherwise the
 /// game calls <see cref="StartRecording"/>, for example from a debug menu, and <see cref="StopRecording"/>.
 /// While nothing records, <see cref="Report"/> returns Unavailable.</para>
+/// <para>An exported build records only with the feature tag <c>godooclip/feature_tag</c> (default
+/// <c>playtest</c>); in a release export both ways start nothing. Editor runs always may record.</para>
 /// <para>Not a GlobalClass, so GDScript reaches it by its autoload name <c>Godooclip</c>; C# uses
 /// <see cref="Instance"/>.</para>
 /// </remarks>
@@ -85,11 +87,14 @@ public partial class ClipReporter : Node
 
     /// <summary>
     /// Starts recording (a new <see cref="ClipRecorder"/>; the ring starts empty). Nothing happens when it
-    /// already records. Under Compatibility the recorder turns itself off with its warning.
+    /// already records, or in an exported build without the feature tag. Under Compatibility the recorder turns itself off with its warning.
     /// </summary>
     public void StartRecording()
     {
         if (Recorder != null) return;
+        // An exported build without the feature tag (a release export) records nothing (brief §4.5).
+        string tag = ProjectSettings.GetSetting(ClipSettings.FeatureTagKey, ClipSettings.DefaultFeatureTag).AsString();
+        if (!ExportChoice.MayRecord(OS.HasFeature("editor"), tag, OS.HasFeature)) return;
         Recorder = new ClipRecorder { Name = "ClipRecorder" };
         Recorder.ClipSaved += OnClipSaved;
         AddChild(Recorder);

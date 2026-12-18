@@ -17,6 +17,7 @@ public static class ClipSettings
     public const string AudioSecondsKey = "godooclip/audio_seconds";
     public const string ReportFolderKey = "godooclip/report_folder";
     public const string EnabledKey = "godooclip/enabled";
+    public const string FeatureTagKey = "godooclip/feature_tag";
 
     public static readonly Vector2I DefaultClipSize = new(854, 480);
     public const int DefaultFps = 20;
@@ -31,6 +32,11 @@ public static class ClipSettings
     /// 2026-12-19, <c>clp-m2-save-popup</c>), so enabling the addon costs nothing by itself.
     /// </summary>
     public const bool DefaultEnabled = false;
+    /// <summary>
+    /// Exported builds record only with this feature tag, and only export presets with it get ffmpeg
+    /// (brief godooclip §4.5). Editor runs always may record.
+    /// </summary>
+    public const string DefaultFeatureTag = "playtest";
 
     public const int MinSide = 16;
     public const int MaxSide = 4096;
@@ -76,6 +82,10 @@ public static class ClipSettings
         while (end > keep && folder[end - 1] == '/') end--;
         return folder[..end];
     }
+
+    /// <summary>The feature tag, trimmed; empty or blank gives the default.</summary>
+    public static string SanitizeFeatureTag(string tag) =>
+        string.IsNullOrWhiteSpace(tag) ? DefaultFeatureTag : tag.Trim();
 
     static int Even(int v) => v & ~1;
 }

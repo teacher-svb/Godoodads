@@ -8,7 +8,7 @@ namespace Godoodads.Clip.Editor;
 /// godooclip's editor entry (brief godooclip §5): registers the <c>godooclip/</c> project settings so they
 /// show in Project Settings with hints, and adds the <c>Godooclip</c> autoload (<see cref="ClipReporter"/>)
 /// while it is enabled. <see cref="ClipRecorder"/> reads them with the same defaults, so it
-/// works with the plugin disabled. The export hook follows in M3.
+/// works with the plugin disabled. <see cref="GodooclipExportPlugin"/> copies ffmpeg into playtest exports.
 /// </summary>
 [Tool]
 public partial class GodooclipPlugin : EditorPlugin
@@ -32,7 +32,21 @@ public partial class GodooclipPlugin : EditorPlugin
             PropertyHint.None, "");
         Register(ClipSettings.FfmpegPathKey, ClipSettings.DefaultFfmpegPath, Variant.Type.String,
             PropertyHint.GlobalFile, "");
+        // Exported builds record only with this feature tag, and only its presets get ffmpeg (§4.5).
+        Register(ClipSettings.FeatureTagKey, ClipSettings.DefaultFeatureTag, Variant.Type.String,
+            PropertyHint.None, "");
+        _export = new GodooclipExportPlugin();
+        AddExportPlugin(_export);
     }
+
+    public override void _ExitTree()
+    {
+        if (_export == null) return;
+        RemoveExportPlugin(_export);
+        _export = null;
+    }
+
+    GodooclipExportPlugin _export;
 
     const string AutoloadPath = "res://addons/godooclip/Runtime/ClipReporter.cs";
 

@@ -1,13 +1,13 @@
 ---
 id: "clp-m2-review-2026-12-18"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T16:30:00.000Z"
-modified: "2026-12-18T21:51:39.000Z"
-completedAt: null
+modified: "2026-12-18T21:52:10.000Z"
+completedAt: "2026-12-18T21:52:10.000Z"
 labels: ["v1.0.0", "m2", "review"]
 order: "c5"
 ---
@@ -58,3 +58,5 @@ Steps 3–5 were tested by the board on 2026-12-18 (`clp-m2-save-popup`, manual 
   - openh264 untested.
   - WASAPI and speaker latency unmeasured.
   - Master-bus effect skew (`clp-idea-audio-gap-fill`).
+
+- Board approved M2 on 2026-12-18.
