@@ -1,13 +1,13 @@
 ---
 id: "clp-m1-review-2026-12-18"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T16:30:00.000Z"
-modified: "2026-12-18T23:00:00.000Z"
-completedAt: null
+modified: "2026-12-18T23:20:00.000Z"
+completedAt: "2026-12-18T23:20:00.000Z"
 labels: ["v1.0.0", "m1", "review"]
 order: "c3"
 ---
@@ -79,3 +79,5 @@ Focus Godot first so it loads the new build (the godooclip plugin is enabled in 
   - Stalled indices, the chunk anchor (a pull mid-mix skews one anchor, absorbed by the medians), the first-frame NaN fallback.
   - Audio-length clamping and ring sizing, the save padding, the scripts' quoting and pairing.
 - **Not verified (engine):** whether `TextureGetDataAsync` in frame N reads the SubViewport as rendered in N−1, which would make the stamp one frame late. The measured means within ±20 ms at MaxFps 20 show no 50 ms bias.
+
+- Board approved M1 on 2026-12-18.

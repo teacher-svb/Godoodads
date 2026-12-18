@@ -1,7 +1,6 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://demo/godooclip/ClipDemo.cs" id="1_demo"]
-[ext_resource type="Script" path="res://addons/godooclip/Runtime/ClipRecorder.cs" id="2_rec"]
 
 [sub_resource type="BoxMesh" id="Box"]
 
@@ -15,14 +14,10 @@ background_color = Color(0.12, 0.14, 0.2, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.5, 0.5, 0.55, 1)
 
-[node name="ClipDemo" type="Node3D" node_paths=PackedStringArray("Recorder", "TimerLabel", "StatsLabel")]
+[node name="ClipDemo" type="Node3D" node_paths=PackedStringArray("TimerLabel", "StatsLabel")]
 script = ExtResource("1_demo")
-Recorder = NodePath("ClipRecorder")
 TimerLabel = NodePath("Hud/Timer")
 StatsLabel = NodePath("Hud/Stats")
-
-[node name="ClipRecorder" type="Node" parent="."]
-script = ExtResource("2_rec")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env")

@@ -83,6 +83,20 @@ An `AudioEffectCapture` added to the Master bus at runtime keeps 30 s of PCM (ab
 
 One autoload with `SaveClip()`, a `ClipSaved` signal and a hook for extra files and text. The default popup on its own `CanvasLayer` asks for a message and shows the report folder `user://playtest/<timestamp>/` (clip, `message.txt`, extra files). It works with keyboard and controller. The game decides the trigger (Edugame: F9 / controller Select) and the pause.
 
+As built (`clp-m2-save-popup`):
+- **Autoload `Godooclip`** (class `ClipReporter`, added and removed with the plugin) owns the `ClipRecorder`. It is not a GlobalClass, so GDScript sees the autoload name; C# uses `ClipReporter.Instance`.
+- **`Report()`** cuts the clip at the call, so it ends at the trigger and not after the typing. It writes `clip.mp4` into `<report_folder>/<yyyyMMdd_HHmmss>/` (with `_2`… if the folder is taken) and opens the popup. **`SendReport(message)`** does the same without the popup. Both return Busy or Unavailable like `SaveClip`, and then leave no folder.
+- **Hooks:**
+  - `ReportCollecting(folder)` fires before `message.txt` is written; handlers write their own files there.
+  - `SetReportText(key, value)` adds a line to every `message.txt` (an empty value removes it).
+  - `ReportSaved(folder, error)` fires when both are written; `PopupOpened` / `PopupClosed` tell the game about the popup, and `PauseTree` (default off) lets the popup pause the tree.
+- **`message.txt`:** the message (or "(no message)"), `---`, then `key: value` lines: time, project, version, os, godot, clip, and the game's texts.
+- **Popup:**
+  - A dim backdrop and a panel with the save state, a text box and the buttons No message and Send. It is processed while paused.
+  - Tab and Shift+Tab move focus. Ctrl+Enter sends. Escape or B sends without a message and keeps the clip; there is no discard. After sending, Escape closes.
+  - Controller: down leaves the text box (the keyboard's Down only from the last line), and up goes back. Text needs a keyboard, or the virtual keyboard where the platform has one.
+  - After sending, it shows the folder and closes after 2 s.
+
 #### 4.5 Export and ffmpeg (M3)
 
 An `EditorExportPlugin` copies ffmpeg next to the executable only for presets with the `playtest` feature. `tools/fetch_ffmpeg.py` downloads pinned LGPL builds with openh264 (Windows and Linux x64) into a git-ignored folder; ffmpeg is never committed. The licence text and the source link go into the export.
@@ -91,7 +105,7 @@ An `EditorExportPlugin` copies ffmpeg next to the executable only for presets wi
 
 ### 5. Settings
 
-Project settings under `godooclip/`: clip size (default 854×480), fps (default 20), clip length in seconds (default 30), record audio (default on), audio length in seconds (default −1: the whole clip; N keeps only the clip's last N s of sound, with silence before, and an audio ring of N s; 0 records none; board decision 2026-12-18, `clp-m1-audio-length`), ffmpeg path, feature tag (M3). The defaults keep a clip small (board decision 2026-12-18, `clp-m0-clip-size`: about 45% of the size at 960×540, 30 fps, CRF 23). The recorder reads them with defaults, so it works with the plugin disabled.
+Project settings under `godooclip/`: clip size (default 854×480), fps (default 20), clip length in seconds (default 30), report folder (default `user://playtest`), record audio (default on), audio length in seconds (default −1: the whole clip; N keeps only the clip's last N s of sound, with silence before, and an audio ring of N s; 0 records none; board decision 2026-12-18, `clp-m1-audio-length`), ffmpeg path, feature tag (M3). The defaults keep a clip small (board decision 2026-12-18, `clp-m0-clip-size`: about 45% of the size at 960×540, 30 fps, CRF 23). The recorder reads them with defaults, so it works with the plugin disabled.
 
 ---
 

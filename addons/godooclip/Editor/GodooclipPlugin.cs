@@ -6,7 +6,8 @@ namespace Godoodads.Clip.Editor;
 
 /// <summary>
 /// godooclip's editor entry (brief godooclip §5): registers the <c>godooclip/</c> project settings so they
-/// show in Project Settings with hints. <see cref="ClipRecorder"/> reads them with the same defaults, so it
+/// show in Project Settings with hints, and adds the <c>Godooclip</c> autoload (<see cref="ClipReporter"/>)
+/// while it is enabled. <see cref="ClipRecorder"/> reads them with the same defaults, so it
 /// works with the plugin disabled. The export hook follows in M3.
 /// </summary>
 [Tool]
@@ -25,9 +26,18 @@ public partial class GodooclipPlugin : EditorPlugin
         // -1: audio for the whole clip; N: only the clip's last N seconds have sound (silence before).
         Register(ClipSettings.AudioSecondsKey, ClipSettings.DefaultAudioSeconds, Variant.Type.Float,
             PropertyHint.Range, "-1,300,0.5,suffix:s");
+        Register(ClipSettings.ReportFolderKey, ClipSettings.DefaultReportFolder, Variant.Type.String,
+            PropertyHint.None, "");
         Register(ClipSettings.FfmpegPathKey, ClipSettings.DefaultFfmpegPath, Variant.Type.String,
             PropertyHint.GlobalFile, "");
     }
+
+    const string AutoloadPath = "res://addons/godooclip/Runtime/ClipReporter.cs";
+
+    // The autoload follows the plugin's enabled state (brief godooclip §4.4).
+    public override void _EnablePlugin() => AddAutoloadSingleton(ClipReporter.AutoloadName, AutoloadPath);
+
+    public override void _DisablePlugin() => RemoveAutoloadSingleton(ClipReporter.AutoloadName);
 
     static void Register(string name, Variant value, Variant.Type type, PropertyHint hint, string hintString)
     {

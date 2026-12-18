@@ -8,20 +8,28 @@ namespace Godoodads.Demo.Clip;
 
 /// <summary>
 /// godooclip demo (brief godooclip §4.1, §8): moving shapes, a large timer to compare a clip's span with
-/// real time, and the recorder's stats. F9 saves a clip to <c>user://clips/</c>, F2 switches
-/// <c>Engine.MaxFps</c> between 20 and unlimited.
+/// real time, and the recorder's stats. The recorder is the <c>Godooclip</c> autoload's. F9 or the
+/// controller's Select opens the report popup (brief §4.4), F2 switches <c>Engine.MaxFps</c> between 20 and
+/// unlimited.
 /// </summary>
 /// <remarks>
 /// For unattended checks, user arguments after <c>--</c>:
-/// <c>--max-fps=N</c>; <c>--save-after=S</c> (save once after S seconds) and <c>--quit</c> (quit after that
-/// save); <c>--load=N</c> (N extra spinning cubes, as in the research of brief §10); <c>--no-recorder</c>
+/// <c>--max-fps=N</c>; <c>--save-after=S</c> (save a clip to <c>user://clips/</c> once after S seconds) and
+/// <c>--quit</c> (quit after that save or report); <c>--report-after=S</c> with <c>--report-message=M</c>
+/// (a report without the popup) or without it (the popup opens); <c>--screenshot=S,PATH</c> (save the
+/// window as PNG after S seconds); <c>--load=N</c> (N extra spinning cubes, as in the research of brief §10); <c>--no-recorder</c>
 /// (free the recorder, for the baseline); <c>--measure=W,S</c> (vsync off, then after W seconds of warm-up
 /// collect S seconds of frame times and print one <c>godooclip measure:</c> line; quits afterwards unless a
 /// later save is pending). The saved path is printed.
 /// </remarks>
 public partial class ClipDemo : Node3D
 {
-    [Export] public ClipRecorder Recorder { get; set; }
+    public ClipRecorder Recorder { get; set; }
+    ClipReporter _reporter;
+    double _reportAfter = -1;
+    double _screenshotAt = -1;
+    string _screenshotPath;
+    string _reportMessage;
     [Export] public Label TimerLabel { get; set; }
     [Export] public Label StatsLabel { get; set; }
 
@@ -55,7 +63,11 @@ public partial class ClipDemo : Node3D
         _startUsec = Time.GetTicksUsec();
         _tick = new AudioStreamPlayer { Stream = MakeTick(), VolumeDb = -6 };
         AddChild(_tick);
+        _reporter = ClipReporter.Instance;
+        Recorder = _reporter?.Recorder;
+        if (_reporter == null) GD.PushWarning("godooclip demo: the Godooclip autoload is missing (enable the plugin).");
         Recorder?.Connect(ClipRecorder.SignalName.ClipSaved, Callable.From<string, Error>(OnClipSaved));
+        _reporter?.Connect(ClipReporter.SignalName.ReportSaved, Callable.From<string, Error>(OnReportSaved));
         _lastFrameUsec = _startUsec;
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
@@ -67,11 +79,21 @@ public partial class ClipDemo : Node3D
             else if (arg.StartsWith("--bus-churn=")) _busChurnAt = arg["--bus-churn=".Length..].ToFloat();
             else if (arg.StartsWith("--save-after=")) _saveAfter = arg["--save-after=".Length..].ToFloat();
             else if (arg == "--quit") _quitAfterSave = true;
+            else if (arg.StartsWith("--report-after=")) _reportAfter = arg["--report-after=".Length..].ToFloat();
+            else if (arg.StartsWith("--report-message=")) _reportMessage = arg["--report-message=".Length..];
+            else if (arg.StartsWith("--screenshot="))
+            {
+                // --screenshot=S,PATH: saves the window as PNG after S seconds (popup checks in a nested KWin).
+                var parts = arg["--screenshot=".Length..].Split(',', 2);
+                _screenshotAt = parts[0].ToFloat();
+                _screenshotPath = parts[1];
+            }
             else if (arg.StartsWith("--load=")) AddLoad(arg["--load=".Length..].ToInt());
             else if (arg == "--no-recorder")
             {
                 // Freed before its first frame: no capture, no ffmpeg (the baseline of brief §8).
-                Recorder.QueueFree();
+                _reporter?.QueueFree();
+                _reporter = null;
                 Recorder = null;
             }
             else if (arg.StartsWith("--measure="))
@@ -147,13 +169,25 @@ public partial class ClipDemo : Node3D
             $"replaced {r.FramesReplaced}  skipped {r.FramesSkipped}\n" +
             $"readbacks {r.Readbacks} dropped {r.ReadbacksDropped}  request {r.MeanRequestMs:0.000} ms  " +
             $"frame {_frameMsAverage:0.0} ms  max fps {Engine.MaxFps}\n" +
-            "F9 save clip   F2 max fps 20 / unlimited";
+            "F9 / Select report   F2 max fps 20 / unlimited";
 
         if (_saveAfter >= 0 && seconds >= _saveAfter)
         {
             _saveAfter = -1;
             Save();
             // Quits when ClipSaved arrives (OnClipSaved), so the save can finish.
+        }
+        if (_screenshotAt >= 0 && seconds >= _screenshotAt)
+        {
+            _screenshotAt = -1;
+            var err = GetViewport().GetTexture().GetImage().SavePng(_screenshotPath);
+            GD.Print($"godooclip demo: screenshot -> {_screenshotPath}: {err}");
+            if (_quitAfterSave && _reportAfter < 0 && _saveAfter < 0) GetTree().Quit();
+        }
+        if (_reportAfter >= 0 && seconds >= _reportAfter)
+        {
+            _reportAfter = -1;
+            Report(_reportMessage);
         }
     }
 
@@ -200,8 +234,10 @@ public partial class ClipDemo : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (e is InputEventJoypadButton { Pressed: true, ButtonIndex: JoyButton.Back })
+            Report(null);
         if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
-        if (key.Keycode == Key.F9) Save();
+        if (key.Keycode == Key.F9) Report(null);
         else if (key.Keycode == Key.F2) Engine.MaxFps = Engine.MaxFps == 20 ? 0 : 20;
     }
 
@@ -218,8 +254,25 @@ public partial class ClipDemo : Node3D
         if (err != Error.Ok && _quitAfterSave) GetTree().Quit();
     }
 
+    void Report(string message)
+    {
+        if (_reporter == null) return;
+        var err = message == null ? _reporter.Report() : _reporter.SendReport(message);
+        double seconds = (Time.GetTicksUsec() - _startUsec) / 1e6;
+        GD.Print($"godooclip demo: report at {seconds:0.00} s: {err}");
+        if (err != Error.Ok && _quitAfterSave) GetTree().Quit();
+    }
+
+    void OnReportSaved(string folder, Error error)
+    {
+        double seconds = (Time.GetTicksUsec() - _startUsec) / 1e6;
+        GD.Print($"godooclip demo: report saved at {seconds:0.00} s -> {ProjectSettings.GlobalizePath(folder)}: {error}");
+        if (_quitAfterSave) GetTree().Quit();
+    }
+
     void OnClipSaved(string path, Error error)
     {
+        if (_reporter?.IsReporting == true) return; // a report's clip: OnReportSaved follows
         double seconds = (Time.GetTicksUsec() - _startUsec) / 1e6;
         GD.Print($"godooclip demo: saved at {seconds:0.00} s -> {ProjectSettings.GlobalizePath(path)}: {error}");
         if (_quitAfterSave) GetTree().Quit();

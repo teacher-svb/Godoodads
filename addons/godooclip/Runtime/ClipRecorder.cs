@@ -115,8 +115,10 @@ public partial class ClipRecorder : Node
         _rd = RenderingServer.GetRenderingDevice();
         if (_rd == null)
         {
-            GD.PushWarning("godooclip: ClipRecorder needs the Forward+ or Mobile renderer; " +
-                "it does not record under Compatibility.");
+            // Headless runs (tests, servers) have no renderer to record: no warning there.
+            if (DisplayServer.GetName() != "headless")
+                GD.PushWarning("godooclip: ClipRecorder needs the Forward+ or Mobile renderer; " +
+                    "it does not record under Compatibility.");
             SetProcess(false);
             return;
         }

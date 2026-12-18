@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Godoodads.Clip.Core;
+
+namespace Godoodads.Clip;
+
+/// <summary>
+/// The autoload <c>Godooclip</c> (brief godooclip §4.4): owns the <see cref="ClipRecorder"/> and turns a
+/// trigger into a report folder <c>&lt;report_folder&gt;/&lt;yyyyMMdd_HHmmss&gt;/</c> holding <c>clip.mp4</c>,
+/// <c>message.txt</c> and any files the game adds.
+/// </summary>
+/// <remarks>
+/// <para>The game decides the trigger and calls <see cref="Report"/> (default popup) or
+/// <see cref="SendReport"/> (its own UI). The clip is cut at the call, so it ends at the moment of the
+/// trigger, not after the typing. The game also decides about pausing: <see cref="PopupOpened"/> and
+/// <see cref="PopupClosed"/> tell it, or <see cref="PauseTree"/> lets the popup pause the tree.</para>
+/// <para>Extra files: handlers of <see cref="ReportCollecting"/> write into the folder (a save game, a log)
+/// before <c>message.txt</c> is written. <see cref="SetReportText"/> adds lines to every
+/// <c>message.txt</c> (level, player position, build).</para>
+/// <para>Not a GlobalClass, so GDScript reaches it by its autoload name <c>Godooclip</c>; C# uses
+/// <see cref="Instance"/>.</para>
+/// </remarks>
+public partial class ClipReporter : Node
+{
+    public const string AutoloadName = "Godooclip";
+    public const string ClipFileName = "clip.mp4";
+    public const string MessageFileName = "message.txt";
+
+    /// <summary>A report folder was created; write extra files into it now (<c>message.txt</c> follows).</summary>
+    [Signal]
+    public delegate void ReportCollectingEventHandler(string folder);
+
+    /// <summary>A report is complete: <paramref name="error"/> is Ok, or the clip's or the text's error.</summary>
+    [Signal]
+    public delegate void ReportSavedEventHandler(string folder, Error error);
+
+    [Signal]
+    public delegate void PopupOpenedEventHandler();
+
+    [Signal]
+    public delegate void PopupClosedEventHandler();
+
+    sealed class Pending
+    {
+        public string Folder;
+        public string ClipPath;
+        public string Message; // null until the playtester sent the popup
+        public bool ClipDone;
+        public Error ClipError = Error.Ok;
+    }
+
+    readonly List<KeyValuePair<string, string>> _texts = new();
+    Pending _pending;
+    ClipReportPopup _popup;
+    bool _pausedByPopup;
+
+    /// <summary>The autoload, or null when it is not in the tree.</summary>
+    public static ClipReporter Instance { get; private set; }
+
+    public ClipRecorder Recorder { get; private set; }
+
+    /// <summary>The default popup (created on the first <see cref="Report"/>).</summary>
+    public ClipReportPopup Popup => _popup;
+
+    /// <summary>Pause the tree while the popup is open (default off: the game decides).</summary>
+    [Export] public bool PauseTree { get; set; }
+
+    /// <summary>True from <see cref="Report"/> or <see cref="SendReport"/> until <see cref="ReportSaved"/>.</summary>
+    public bool IsReporting => _pending != null;
+
+    public ClipReporter()
+    {
+        ProcessMode = ProcessModeEnum.Always;
+    }
+
+    public override void _EnterTree()
+    {
+        Instance ??= this;
+        if (Recorder == null)
+        {
+            Recorder = new ClipRecorder { Name = "ClipRecorder" };
+            AddChild(Recorder);
+            Recorder.ClipSaved += OnClipSaved;
+        }
+    }
+
+    public override void _ExitTree()
+    {
+        if (Instance == this) Instance = null;
+    }
+
+    /// <summary>
+    /// Adds a <c>key: value</c> line to every <c>message.txt</c> from now on, replacing an earlier value for
+    /// the key; an empty value removes it.
+    /// </summary>
+    public void SetReportText(string key, string value)
+    {
+        int i = _texts.FindIndex(p => p.Key == key);
+        if (string.IsNullOrEmpty(value))
+        {
+            if (i >= 0) _texts.RemoveAt(i);
+        }
+        else if (i >= 0) _texts[i] = new(key, value);
+        else _texts.Add(new(key, value));
+    }
+
+    /// <summary>
+    /// Cuts the clip now into a new report folder and opens the popup for a message. Returns Busy while a
+    /// report is in progress and Unavailable while nothing is buffered (then no folder is made).
+    /// </summary>
+    public Error Report() => Start(null);
+
+    /// <summary>As <see cref="Report"/>, with the message given and no popup.</summary>
+    public Error SendReport(string message) => Start(message ?? "");
+
+    Error Start(string message)
+    {
+        if (_pending != null || Recorder.IsSaving) return Error.Busy;
+        string root = ClipSettings.SanitizeReportFolder(
+            ProjectSettings.GetSetting(ClipSettings.ReportFolderKey, ClipSettings.DefaultReportFolder).AsString());
+        string folder = ReportFolder.Unique(root, ReportFolder.Name(DateTime.Now),
+            p => DirAccess.DirExistsAbsolute(ProjectSettings.GlobalizePath(p)));
+        string clip = $"{folder}/{ClipFileName}";
+        var err = Recorder.SaveClip(clip);
+        if (err != Error.Ok)
+        {
+            DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(folder)); // in case it was made; fails when not
+            return err;
+        }
+        _pending = new Pending { Folder = folder, ClipPath = clip, Message = message };
+        if (message == null) OpenPopup();
+        return Error.Ok;
+    }
+
+    void OpenPopup()
+    {
+        if (_popup == null)
+        {
+            _popup = new ClipReportPopup { Name = "ReportPopup" };
+            AddChild(_popup);
+            _popup.Submitted += OnSubmitted;
+            _popup.Closed += OnPopupClosed;
+        }
+        if (PauseTree && !GetTree().Paused)
+        {
+            GetTree().Paused = true;
+            _pausedByPopup = true;
+        }
+        _popup.Open();
+        EmitSignal(SignalName.PopupOpened);
+    }
+
+    void OnPopupClosed()
+    {
+        if (_pausedByPopup)
+        {
+            GetTree().Paused = false;
+            _pausedByPopup = false;
+        }
+        EmitSignal(SignalName.PopupClosed);
+    }
+
+    void OnSubmitted(string message)
+    {
+        if (_pending == null) return;
+        _pending.Message = message;
+        if (!_pending.ClipDone) _popup.SetClipState("Saving the clip…");
+        TryFinish();
+    }
+
+    void OnClipSaved(string path, Error error)
+    {
+        if (_pending == null || path != _pending.ClipPath) return;
+        _pending.ClipDone = true;
+        _pending.ClipError = error;
+        _popup?.SetClipState(error == Error.Ok ? "Clip saved." : $"The clip could not be saved ({error}).");
+        TryFinish();
+    }
+
+    void TryFinish()
+    {
+        var p = _pending;
+        if (p == null || !p.ClipDone || p.Message == null) return;
+        EmitSignal(SignalName.ReportCollecting, p.Folder);
+
+        var fields = new List<KeyValuePair<string, string>>
+        {
+            new("time", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")),
+            new("project", ProjectSettings.GetSetting("application/config/name").AsString()),
+            new("version", ProjectSettings.GetSetting("application/config/version").AsString()),
+            // On Linux the version alias is the kernel build string: the distribution says more.
+            new("os", OS.GetName() == "Linux" ? $"Linux, {OS.GetDistributionName()}" : $"{OS.GetName()} {OS.GetVersionAlias()}"),
+            new("godot", Engine.GetVersionInfo()["string"].AsString()),
+            new("clip", p.ClipError == Error.Ok ? ClipFileName : $"failed ({p.ClipError})"),
+        };
+        fields.RemoveAll(f => string.IsNullOrEmpty(f.Value));
+        fields.AddRange(_texts);
+        string text = ReportText.Build(p.Message, fields);
+
+        Error error = p.ClipError;
+        using (var file = FileAccess.Open($"{p.Folder}/{MessageFileName}", FileAccess.ModeFlags.Write))
+        {
+            if (file == null) error = FileAccess.GetOpenError();
+            else file.StoreString(text);
+        }
+        if (error != Error.Ok)
+            GD.PushError($"godooclip: the report in '{ProjectSettings.GlobalizePath(p.Folder)}' is incomplete ({error}).");
+        _pending = null;
+        if (_popup != null && _popup.IsOpen) _popup.ShowSaved(p.Folder, error);
+        EmitSignal(SignalName.ReportSaved, p.Folder, (int)error);
+    }
+}

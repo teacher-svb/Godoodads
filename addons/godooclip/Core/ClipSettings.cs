@@ -15,6 +15,7 @@ public static class ClipSettings
     public const string FfmpegPathKey = "godooclip/ffmpeg_path";
     public const string RecordAudioKey = "godooclip/record_audio";
     public const string AudioSecondsKey = "godooclip/audio_seconds";
+    public const string ReportFolderKey = "godooclip/report_folder";
 
     public static readonly Vector2I DefaultClipSize = new(854, 480);
     public const int DefaultFps = 20;
@@ -23,6 +24,7 @@ public static class ClipSettings
     public const bool DefaultRecordAudio = true;
     /// <summary>Negative: the audio covers the whole clip.</summary>
     public const double DefaultAudioSeconds = -1;
+    public const string DefaultReportFolder = "user://playtest";
 
     public const int MinSide = 16;
     public const int MaxSide = 4096;
@@ -55,6 +57,10 @@ public static class ClipSettings
     /// </summary>
     public static double AudioRingSeconds(double audioSeconds, double clipSeconds) =>
         audioSeconds >= clipSeconds ? clipSeconds + 2 : audioSeconds;
+
+    /// <summary>Where report folders go; empty or blank gives the default.</summary>
+    public static string SanitizeReportFolder(string folder) =>
+        string.IsNullOrWhiteSpace(folder) ? DefaultReportFolder : folder.Trim().TrimEnd('/');
 
     static int Even(int v) => v & ~1;
 }
