@@ -122,7 +122,10 @@ An `EditorExportPlugin` copies ffmpeg next to the executable only for presets wi
     - libopenh264 and aac; the mpegts and mp4 muxers;
     - the h264 and aac parsers and bsfs; scale, format, aformat, aresample, null and anull.
   - Size: `ffmpeg` 6.2 MB, `ffmpeg.exe` 6.4 MB (BtbN: 146 and 138 MB); archives of about 2 MB.
-  - Reproducible: two builds gave the same sha256 for each archive.
+  - **Reproducible:**
+    - Base images are pinned by digest; Windows packages by version from a fixed snapshot.debian.org date; Linux nasm by version.
+    - Images rebuilt without cache gave byte-identical binaries.
+    - The workflow publishes only archives whose sha256 matches `fetch_ffmpeg.py`'s pins.
   - **`LICENSE.txt`:**
     - FFmpeg's LGPL v3 and GPL v3, and openh264's BSD-2.
     - The licence header of every compiled FFmpeg file under other terms (libjpeg DCTs with the IJG credit, x86inc.asm under ISC, and others), collected from the build's object files.

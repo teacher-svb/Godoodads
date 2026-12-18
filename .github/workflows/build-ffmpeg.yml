@@ -33,6 +33,21 @@ jobs:
       - name: Build
         run: bash addons/godooclip/tools/ffmpeg-build/run.sh dist
 
+      - name: Check the archives against fetch_ffmpeg.py's pins
+        # The build is reproducible (pinned images, packages and sources), so CI must produce exactly the
+        # archives fetch_ffmpeg.py pins. A mismatch publishes nothing: re-pin, or bump BUILD_ID.
+        run: |
+          python3 - <<'PY'
+          import importlib.util, sys
+          spec = importlib.util.spec_from_file_location("f", "addons/godooclip/tools/fetch_ffmpeg.py")
+          f = importlib.util.module_from_spec(spec); spec.loader.exec_module(f)
+          built = dict(reversed(line.split()) for line in open("dist/SHA256SUMS") if line.strip())
+          bad = [f"{name}: pinned {sha}, built {built.get(name)}" for name, sha, _ in f.BUILDS.values()
+                 if built.get(name) != sha]
+          print("\n".join(bad) or "All archives match the pins.")
+          sys.exit(1 if bad else 0)
+          PY
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

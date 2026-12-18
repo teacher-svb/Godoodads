@@ -91,7 +91,7 @@ build_platform() { # platform out_dir
     win64) x86_64-w64-mingw32-strip "$stage/$name/bin/$exe" ;;
   esac
   write_license "$platform" "$work" > "$stage/$name/LICENSE.txt"
-  write_notice "$platform" "${configure[*]}" > "$stage/$name/NOTICE.txt"
+  write_notice "$platform" "$(printf '%q ' "${configure[@]}")" > "$stage/$name/NOTICE.txt"
   # Same bytes for the same files: fixed order, owner and times.
   tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${SOURCE_DATE_EPOCH:-0}" \
     -C "$stage" -cf - "$name" | xz -9 -T1 > "$out/$name.tar.xz"
@@ -167,7 +167,7 @@ Source code (the LGPL's offer of source):
   Build scripts: ${REPO_URL}/tree/godooclip-ffmpeg-${BUILD_ID}/addons/godooclip/tools/ffmpeg-build
                  (Dockerfile.<platform> with the pinned compiler images, build.sh)
 
-Configure line:
+Configure line (shell-quoted; build.sh runs it inside the pinned image):
   ${configure}
 
 H.264 patents: openh264's licence covers copyright only. Cisco pays the H.264 patent royalties only for

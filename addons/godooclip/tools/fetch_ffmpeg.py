@@ -28,9 +28,9 @@ BUILD_ID = "9.1-1"
 RELEASE_TAG = "godooclip-ffmpeg-" + BUILD_ID
 BUILDS = {
     "win64": ("godooclip-ffmpeg-9.1-1-win64.tar.xz",
-              "6f96175dc67dc6f252b399f58a09456fcfb1e80d1e390b3418d2ddc691fcf4eb", "ffmpeg.exe"),
+              "4f693281f0521d4735c040baa9618650e1e0c598055165a805116e8835b54bd1", "ffmpeg.exe"),
     "linux64": ("godooclip-ffmpeg-9.1-1-linux64.tar.xz",
-                "973f4708509a5c4282f6c7700add673266ecaa7f8ae81f62c086ac0727a7afdd", "ffmpeg"),
+                "a81fe96fd328a8cf8c702fa9257d1636cef825d54d6e8ca20e789b275cb5065b", "ffmpeg"),
 }
 REPO = "teacher-svb/Godoodads"
 DOWNLOAD = "https://github.com/" + REPO + "/releases/download/{tag}/{name}"

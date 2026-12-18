@@ -6,7 +6,7 @@ assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T22:05:02.000Z"
-modified: "2026-12-18T22:50:04.000Z"
+modified: "2026-12-18T23:00:16.000Z"
 completedAt: null
 labels: ["v1.0.0", "m3", "distribution", "infra"]
 order: "c62"
@@ -116,3 +116,18 @@ Measure the size, the encode CPU and the startup time against the BtbN build.
 - A real Windows machine (SmartScreen, Defender).
 - The workflow itself; it runs only on GitHub.
 - shellcheck: not installed here.
+
+## Review (stern-reviewer, 2026-12-19, on commit 2606345)
+**Verdict: approve**, with two minor findings, both fixed:
+1. **Only the base images were pinned.** The packages, including the mingw compilers, came from the live Debian archive, so a fresh CI image could differ and publish archives that don't match the pins. The workflow also never compared them.
+   - `Dockerfile.win64` now installs from snapshot.debian.org `20261218T000000Z`, with every compiler package pinned by version. `Dockerfile.linux64` pins nasm (`2.15.03-3.el8`); its GCC toolset is part of the pinned image.
+   - The workflow has a new step, "Check the archives against fetch_ffmpeg.py's pins", which fails before publishing on any mismatch. Tested locally: it passes on matching sums and exits 1 on a tampered sum.
+   - Both images were rebuilt with `--no-cache`: the binaries are byte-identical to the earlier build.
+2. **The configure line in NOTICE.txt** lost its quoting. It is now printed with `printf %q`.
+   - New pins, since only NOTICE.txt changed: linux64 `a81fe96f…065b`, win64 `4f693281…4bd1`. Reinstalled locally through the script; script tests 7 of 7.
+
+**Noted, not changed:** `adler32.c` (zlib licence) is compiled in but not listed. The zlib licence asks for the notice only in source distributions.
+
+**Board decisions (2026-12-19):**
+- Keep bundling ffmpeg: testers install nothing.
+- Keep the PATH fallback after the setting and the copy next to the executable.
