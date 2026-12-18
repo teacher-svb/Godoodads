@@ -76,7 +76,7 @@ An `AudioEffectCapture` added to the Master bus at runtime keeps 30 s of PCM (ab
   - **Audio:** each pull of the capture buffer anchors the first frame of the last mix chunk to the time of that mix plus the driver's output latency. `AudioClock` fits a line through quarter-second medians of the anchors over the clip (offset and the mixer's real rate; the Dummy driver mixes about 0.3 % slow) and maps any audio frame to the clock.
   - **Video:** stream frame k was sent at tick k (plus the ticks skipped after a long stall) of the writer's clock. The picture it carries is the previous frame's (the copy SubViewport renders before the root viewport), stamped with that frame's process time, on average `MeanContentDelay` before it was sent. So the clip's first frame showed at writer start + tick / fps − mean delay (`ClipClock.ShownAt`).
 - `SaveClip(path)` returns at once (Busy while a save runs, Unavailable while nothing is buffered); a background task writes the file and `ClipSaved(path, error)` follows on the main thread. `.mp4` gets the audio, `.ts` stays video-only, `.mp4` without audio (setting off, or nothing recorded yet) copies the video only. Frames the capture effect discards during a long freeze are kept as silence, so older audio keeps its time.
-- **Known limit:** when the game adds or removes an effect on the Master bus while recording, Godot re-creates the effect instances and the capture loses frames without counting them, so the audio after that point plays about 30–70 ms early in the clip (measured in `clp-m1-sync-check`; backlog `clp-idea-audio-gap-fill`).
+- **Known limit:** when the game adds or removes an effect on the Master bus while recording, Godot re-creates the effect instances and the capture loses frames without counting them. The `AudioClock` line fit spreads that step over the whole clip: a loss of s ms skews audio by up to ±s/2 around the change, early after it and late before it (measured 27–67 ms mean in `clp-m1-sync-check`; backlog `clp-idea-audio-gap-fill`).
 - The mux reads the `.ts` snapshot from a temp file and the audio from stdin (f32le stereo), copies the video, encodes AAC 96 kbit/s and stops at the shorter stream. ffmpeg starts each input at 0, so the audio handed over starts at the clip's first frame, with silence where none was recorded.
 
 #### 4.4 Save flow and popup (M2)
@@ -126,7 +126,7 @@ Each milestone ends with a board review card.
 - A clip saved while the demo runs below the fps setting (for example `Engine.MaxFps = 20` with fps 30) covers the same real time as its duration, within 1 s: a timer shown in the frame reads the same span as ffprobe's duration. (M0)
 - The game side costs at most ~1 ms per frame at 960×540 in the demo, measured. (M0)
 - Compatibility renderer: one message, no errors, no capture. (M0)
-- Audio and picture in sync within one video frame. (M1)
+- Audio and picture in sync: mean offset within ±20 ms, and every beep/flash pair within ±100 ms on a real audio driver (board decision 2026-12-18, `clp-m1-sync-check`; was "within one video frame"). Measured with `tools/sync_check.sh`. (M1)
 - One call gives a report folder with the `.mp4` and the message; the popup works with keyboard and controller. (M2)
 - A playtest export holds the recorder and ffmpeg; a release export holds neither, checked on the export file list. (M3)
 

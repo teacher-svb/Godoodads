@@ -147,7 +147,7 @@ public class ClipAudioClockTests
         var clock = new AudioClock(48000);
         double[] jitter = { 0.002, -0.004, 0.001, 0.300, -0.001 };
         for (int i = 0; i < jitter.Length; i++)
-            clock.AddAnchor(4800L * i, 100 + i * 0.1 + jitter[i]); // all in the open bucket
+            clock.AddAnchor(4800L * i, 100 + i * 0.1 + jitter[i]); // fewer than 8 buckets
         Assert.Equal(100.001 + 1.5, clock.TimeOf(72000), 9);
         Assert.Equal(48000 * 2 + 48, clock.IndexAt(102.002));
         Assert.Equal(1.0, clock.RateRatio, 9);
