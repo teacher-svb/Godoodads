@@ -44,17 +44,8 @@ public partial class ClipReporter : Node
     [Signal]
     public delegate void PopupClosedEventHandler();
 
-    sealed class Pending
-    {
-        public string Folder;
-        public string ClipPath;
-        public string Message; // null until the playtester sent the popup
-        public bool ClipDone;
-        public Error ClipError = Error.Ok;
-    }
-
     readonly List<KeyValuePair<string, string>> _texts = new();
-    Pending _pending;
+    readonly ReportFlow _flow = new();
     ClipReportPopup _popup;
     bool _pausedByPopup;
 
@@ -71,7 +62,7 @@ public partial class ClipReporter : Node
     [Export] public bool PauseTree { get; set; }
 
     /// <summary>True from <see cref="Report"/> or <see cref="SendReport"/> until <see cref="ReportSaved"/>.</summary>
-    public bool IsReporting => _pending != null;
+    public bool IsReporting => _flow.IsPending;
 
     public ClipReporter()
     {
@@ -110,7 +101,7 @@ public partial class ClipReporter : Node
     /// </summary>
     public Error StopRecording()
     {
-        if (_pending != null) return Error.Busy;
+        if (_flow.IsPending) return Error.Busy;
         if (Recorder == null) return Error.Ok;
         var recorder = Recorder;
         Recorder = null;
@@ -121,6 +112,10 @@ public partial class ClipReporter : Node
 
     public override void _ExitTree()
     {
+        // The recorder (a child) has left the tree first and waited for its save, but its ClipSaved is
+        // deferred and never arrives now: a message already sent is still written (review finding 4).
+        var left = _flow.Abandon();
+        if (left != null) WriteReport(left);
         if (Instance == this) Instance = null;
     }
 
@@ -151,7 +146,7 @@ public partial class ClipReporter : Node
     Error Start(string message)
     {
         if (Recorder == null) return Error.Unavailable;
-        if (_pending != null || Recorder.IsSaving) return Error.Busy;
+        if (_flow.IsPending || Recorder.IsSaving) return Error.Busy;
         string root = ClipSettings.SanitizeReportFolder(
             ProjectSettings.GetSetting(ClipSettings.ReportFolderKey, ClipSettings.DefaultReportFolder).AsString());
         string folder = ReportFolder.Unique(root, ReportFolder.Name(DateTime.Now),
@@ -163,7 +158,7 @@ public partial class ClipReporter : Node
             DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(folder)); // in case it was made; fails when not
             return err;
         }
-        _pending = new Pending { Folder = folder, ClipPath = clip, Message = message };
+        _flow.Begin(folder, clip, message);
         if (message == null) OpenPopup();
         return Error.Ok;
     }
@@ -198,27 +193,30 @@ public partial class ClipReporter : Node
 
     void OnSubmitted(string message)
     {
-        if (_pending == null) return;
-        _pending.Message = message;
-        if (!_pending.ClipDone) _popup.SetClipState("Saving the clip…");
-        TryFinish();
+        if (!_flow.IsPending) return;
+        if (!_flow.ClipDone) _popup.SetClipState("Saving the clip…");
+        Finish(_flow.OnMessage(message));
     }
 
     void OnClipSaved(string path, Error error)
     {
-        if (_pending == null || path != _pending.ClipPath) return;
-        _pending.ClipDone = true;
-        _pending.ClipError = error;
+        if (!_flow.IsPending || path != _flow.ClipPath) return;
         _popup?.SetClipState(error == Error.Ok ? "Clip saved." : $"The clip could not be saved ({error}).");
-        TryFinish();
+        Finish(_flow.OnClipSaved(path, error));
     }
 
-    void TryFinish()
+    void Finish(ReportFlow.Finished report)
     {
-        var p = _pending;
-        if (p == null || !p.ClipDone || p.Message == null) return;
-        EmitSignal(SignalName.ReportCollecting, p.Folder);
+        if (report == null) return;
+        EmitSignal(SignalName.ReportCollecting, report.Folder);
+        var error = WriteReport(report);
+        if (_popup != null && _popup.IsOpen) _popup.ShowSaved(report.Folder, error);
+        EmitSignal(SignalName.ReportSaved, report.Folder, (int)error);
+    }
 
+    Error WriteReport(ReportFlow.Finished report)
+    {
+        string clip = ProjectSettings.GlobalizePath($"{report.Folder}/{ClipFileName}");
         var fields = new List<KeyValuePair<string, string>>
         {
             new("time", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")),
@@ -227,22 +225,20 @@ public partial class ClipReporter : Node
             // On Linux the version alias is the kernel build string: the distribution says more.
             new("os", OS.GetName() == "Linux" ? $"Linux, {OS.GetDistributionName()}" : $"{OS.GetName()} {OS.GetVersionAlias()}"),
             new("godot", Engine.GetVersionInfo()["string"].AsString()),
-            new("clip", p.ClipError == Error.Ok ? ClipFileName : $"failed ({p.ClipError})"),
+            new("clip", ReportFlow.ClipField(report, ClipFileName, System.IO.File.Exists(clip))),
         };
         fields.RemoveAll(f => string.IsNullOrEmpty(f.Value));
         fields.AddRange(_texts);
-        string text = ReportText.Build(p.Message, fields);
+        string text = ReportText.Build(report.Message, fields);
 
-        Error error = p.ClipError;
-        using (var file = FileAccess.Open($"{p.Folder}/{MessageFileName}", FileAccess.ModeFlags.Write))
+        Error error = report.ClipKnown ? report.ClipError : Error.Ok;
+        using (var file = FileAccess.Open($"{report.Folder}/{MessageFileName}", FileAccess.ModeFlags.Write))
         {
             if (file == null) error = FileAccess.GetOpenError();
             else file.StoreString(text);
         }
         if (error != Error.Ok)
-            GD.PushError($"godooclip: the report in '{ProjectSettings.GlobalizePath(p.Folder)}' is incomplete ({error}).");
-        _pending = null;
-        if (_popup != null && _popup.IsOpen) _popup.ShowSaved(p.Folder, error);
-        EmitSignal(SignalName.ReportSaved, p.Folder, (int)error);
+            GD.PushError($"godooclip: the report in '{ProjectSettings.GlobalizePath(report.Folder)}' is incomplete ({error}).");
+        return error;
     }
 }

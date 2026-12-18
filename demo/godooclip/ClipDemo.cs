@@ -18,7 +18,7 @@ namespace Godoodads.Demo.Clip;
 /// <c>--max-fps=N</c>; <c>--save-after=S</c> (save a clip to <c>user://clips/</c> once after S seconds) and
 /// <c>--quit</c> (quit after that save or report); <c>--report-after=S</c> with <c>--report-message=M</c>
 /// (a report without the popup) or without it (the popup opens); <c>--screenshot=S,PATH</c> (save the
-/// window as PNG after S seconds); <c>--load=N</c> (N extra spinning cubes, as in the research of brief §10); <c>--no-recorder</c>
+/// window as PNG after S seconds); <c>--quit-on-report</c> (quit in the frame of the report, mid-save); <c>--load=N</c> (N extra spinning cubes, as in the research of brief §10); <c>--no-recorder</c>
 /// (do not start the recorder, for the baseline); <c>--measure=W,S</c> (vsync off, then after W seconds of warm-up
 /// collect S seconds of frame times and print one <c>godooclip measure:</c> line; quits afterwards unless a
 /// later save is pending). The saved path is printed.
@@ -28,6 +28,8 @@ public partial class ClipDemo : Node3D
     public ClipRecorder Recorder { get; set; }
     ClipReporter _reporter;
     double _reportAfter = -1;
+    string _ownSavePath;
+    bool _quitOnReport; // quit in the frame of the report, while its clip is still being saved // the save --save-after started (reports save through the reporter)
     double _screenshotAt = -1;
     string _screenshotPath;
     string _reportMessage;
@@ -85,6 +87,7 @@ public partial class ClipDemo : Node3D
             else if (arg == "--quit") _quitAfterSave = true;
             else if (arg.StartsWith("--report-after=")) _reportAfter = arg["--report-after=".Length..].ToFloat();
             else if (arg.StartsWith("--report-message=")) _reportMessage = arg["--report-message=".Length..];
+            else if (arg == "--quit-on-report") _quitOnReport = true;
             else if (arg.StartsWith("--screenshot="))
             {
                 // --screenshot=S,PATH: saves the window as PNG after S seconds (popup checks in a nested KWin).
@@ -248,6 +251,7 @@ public partial class ClipDemo : Node3D
         if (Recorder == null) return;
         string path = $"user://clips/clip_{DateTime.Now:yyyyMMdd_HHmmss}.mp4";
         var err = Recorder.SaveClip(path);
+        _ownSavePath = err == Error.Ok ? path : null;
         double seconds = (Time.GetTicksUsec() - _startUsec) / 1e6;
         GD.Print($"godooclip demo: save at {seconds:0.00} s -> {ProjectSettings.GlobalizePath(path)}: {err}; " +
             $"sent {Recorder.FramesSent} repeated {Recorder.FramesRepeated} replaced {Recorder.FramesReplaced} " +
@@ -262,6 +266,7 @@ public partial class ClipDemo : Node3D
         var err = message == null ? _reporter.Report() : _reporter.SendReport(message);
         double seconds = (Time.GetTicksUsec() - _startUsec) / 1e6;
         GD.Print($"godooclip demo: report at {seconds:0.00} s: {err}");
+        if (_quitOnReport) GetTree().Quit();
         if (err != Error.Ok && _quitAfterSave) GetTree().Quit();
     }
 
@@ -274,7 +279,8 @@ public partial class ClipDemo : Node3D
 
     void OnClipSaved(string path, Error error)
     {
-        if (_reporter?.IsReporting == true) return; // a report's clip: OnReportSaved follows
+        if (path != _ownSavePath) return; // a report's clip: OnReportSaved follows
+        _ownSavePath = null;
         double seconds = (Time.GetTicksUsec() - _startUsec) / 1e6;
         GD.Print($"godooclip demo: saved at {seconds:0.00} s -> {ProjectSettings.GlobalizePath(path)}: {error}");
         if (_quitAfterSave) GetTree().Quit();

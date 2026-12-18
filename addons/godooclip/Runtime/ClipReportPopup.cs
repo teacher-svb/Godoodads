@@ -33,6 +33,7 @@ public partial class ClipReportPopup : CanvasLayer
     TextEdit _text;
     Button _send, _noMessage, _close;
     bool _submitted;
+    int _opened; // counts Open() calls, so a close timer only closes the popup it was started for
 
     public TextEdit Text => _text;
     public Button SendButton => _send;
@@ -103,6 +104,7 @@ public partial class ClipReportPopup : CanvasLayer
     public void Open()
     {
         _submitted = false;
+        _opened++;
         _text.Text = "";
         _text.Editable = true;
         _text.Visible = _send.Visible = _noMessage.Visible = true;
@@ -126,9 +128,10 @@ public partial class ClipReportPopup : CanvasLayer
         _folder.Visible = true;
         _close.Visible = true;
         _close.GrabFocus();
+        int opened = _opened;
         GetTree().CreateTimer(CloseAfterSeconds, processAlways: true).Timeout += () =>
         {
-            if (IsInstanceValid(this) && _submitted) Close();
+            if (IsInstanceValid(this) && _submitted && _opened == opened) Close();
         };
     }
 

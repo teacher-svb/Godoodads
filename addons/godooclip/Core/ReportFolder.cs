@@ -13,10 +13,10 @@ public static class ReportFolder
     /// </summary>
     public static string Unique(string root, string name, Func<string, bool> exists)
     {
-        root = root.TrimEnd('/');
-        string path = $"{root}/{name}";
+        string prefix = root.EndsWith('/') ? root : root + "/"; // "user://" stays "user://"
+        string path = prefix + name;
         for (int i = 2; exists(path); i++)
-            path = $"{root}/{name}_{i}";
+            path = $"{prefix}{name}_{i}";
         return path;
     }
 }

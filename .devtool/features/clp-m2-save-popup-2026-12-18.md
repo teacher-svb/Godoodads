@@ -6,7 +6,7 @@ assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T16:30:00.000Z"
-modified: "2026-12-19T00:50:00.000Z"
+modified: "2026-12-19T01:30:00.000Z"
 completedAt: null
 labels: ["v1.0.0", "m2", "ui"]
 order: "c4"
@@ -79,3 +79,20 @@ The board asked for a switch so that enabling the addon does not start recording
 - gdUnit4 `RecordsOnlyWhenEnabledOrStarted`: off by default, no recorder, Unavailable; start twice gives one recorder; stop removes it.
 - Engine **7 passed**, Core 724.
 - A demo report run gives the folder with the clip, saved 0.09 s after the call.
+
+## Review (stern-reviewer, 2026-12-19)
+**Verdict: changes requested.** Two major and three minor findings, all fixed:
+1. **Major, root folders:** `report_folder = "user://"` sanitised to `user:`, so reports went to `<cwd>/user:/` (and failed on Windows).
+   - `SanitizeReportFolder` now keeps the slashes of a root (`user://`, `res://`, `/`, `C:/`) and turns `\` into `/`.
+   - `ReportFolder.Unique` no longer doubles or drops a slash.
+   - 6 new test cases.
+2. **Major, untested state machine:** the report flow's decisions moved into Core `ReportFlow`: Begin, OnMessage, OnClipSaved, Abandon and ClipField. Tests cover both arrival orders, a foreign save path, one report at a time, only the first message counting, a failed clip, and abandoning with and without a message.
+3. **Minor, close timer:** an earlier report's 2 s close timer could close a popup opened again for the next report. The popup now counts its `Open()` calls, and the timer closes only the popup it was started for.
+   - gdUnit test `AnEarlierCloseTimerLeavesAReopenedPopupOpen`. With the guard removed, it fails (mutation checked).
+4. **Minor, quit mid-save:** a message sent before the clip's save reported back was lost when the game quit. `ClipReporter._ExitTree` now writes it. The recorder child has left the tree first and waited for its save, so the `clip` line says whether the file got finished.
+   - Demo `--quit-on-report`: the folder holds `clip.mp4` and `message.txt`, with `clip: clip.mp4 (finished while the game quit)`.
+5. **Minor, demo:** the demo printed a second "saved at … clip.mp4" line for a report's clip and quit twice. It now ignores `ClipSaved` for paths it did not save itself. The report run prints one line.
+
+**Pre-existing, not fixed:** after the recorder fails (ffmpeg died), the reporter still counts it as recording, and `Report()` saves the clip left in the ring. That clip is still useful (the last seconds before the failure). M3's playtest checks may want `IsRecording` to reflect the failure.
+
+After the fixes: Core **733 passed**, gdUnit4 `~Clip` **8 passed**, build without warnings.

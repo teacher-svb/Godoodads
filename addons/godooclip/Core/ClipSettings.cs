@@ -65,8 +65,17 @@ public static class ClipSettings
         audioSeconds >= clipSeconds ? clipSeconds + 2 : audioSeconds;
 
     /// <summary>Where report folders go; empty or blank gives the default.</summary>
-    public static string SanitizeReportFolder(string folder) =>
-        string.IsNullOrWhiteSpace(folder) ? DefaultReportFolder : folder.Trim().TrimEnd('/');
+    public static string SanitizeReportFolder(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return DefaultReportFolder;
+        folder = folder.Trim().Replace('\\', '/');
+        // Trailing slashes go, but never those of a root: "user://", "res://", "/", "C:/".
+        int scheme = folder.IndexOf("://", System.StringComparison.Ordinal);
+        int keep = scheme >= 0 ? scheme + 3 : folder.Length >= 3 && folder[1] == ':' && folder[2] == '/' ? 3 : 1;
+        int end = folder.Length;
+        while (end > keep && folder[end - 1] == '/') end--;
+        return folder[..end];
+    }
 
     static int Even(int v) => v & ~1;
 }

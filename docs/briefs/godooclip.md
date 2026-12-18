@@ -90,6 +90,7 @@ As built (`clp-m2-save-popup`):
   - `ReportCollecting(folder)` fires before `message.txt` is written; handlers write their own files there.
   - `SetReportText(key, value)` adds a line to every `message.txt` (an empty value removes it).
   - `ReportSaved(folder, error)` fires when both are written; `PopupOpened` / `PopupClosed` tell the game about the popup, and `PauseTree` (default off) lets the popup pause the tree.
+- **Quitting mid-report:** a message already sent is still written when the game quits before the clip's save reports back (the `clip` line says whether the file got finished). The decisions live in Core `ReportFlow`.
 - **`message.txt`:** the message (or "(no message)"), `---`, then `key: value` lines: time, project, version, os, godot, clip, and the game's texts.
 - **Popup:**
   - A dim backdrop and a panel with the save state, a text box and the buttons No message and Send. It is processed while paused.

@@ -81,6 +81,20 @@ public class ClipReportTests
     }
 
     [TestCase]
+    public async Task AnEarlierCloseTimerLeavesAReopenedPopupOpen()
+    {
+        var (popup, sent) = await OpenPopup();
+        await Key(Godot.Key.Escape);
+        popup.ShowSaved("user://playtest/a", Error.Ok); // report A done: its 2 s close timer starts
+        popup.Open();                                   // report B at once
+        await Key(Godot.Key.Escape);                    // B sent, still saving
+        await Tree.ToSignal(Tree.CreateTimer(2.3), SceneTreeTimer.SignalName.Timeout);
+        AssertThat(popup.IsOpen).IsTrue();              // A's timer did not close B's popup
+        AssertThat(sent.Count).IsEqual(2);
+        Tree.Root.RemoveChild(popup);
+    }
+
+    [TestCase]
     public async Task CancelSendsNoMessageAndKeepsTheReport()
     {
         var (popup, sent) = await OpenPopup();
