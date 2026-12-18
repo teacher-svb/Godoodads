@@ -1,12 +1,12 @@
 ---
 id: "clp-m3-minimal-ffmpeg-2026-12-18"
-status: "todo"
+status: "review"
 priority: "high"
 assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T22:05:02.000Z"
-modified: "2026-12-18T22:26:47.000Z"
+modified: "2026-12-18T22:50:04.000Z"
 completedAt: null
 labels: ["v1.0.0", "m3", "distribution", "infra"]
 order: "c62"
@@ -47,3 +47,72 @@ Measure the size, the encode CPU and the startup time against the BtbN build.
 - `-encoders` lists libopenh264 and aac.
 - A playtest export records with them on Linux, and on Windows if possible.
 - The notices list every library built in.
+
+## Plan (approved 2026-12-18)
+**Reuse:** `fetch_ffmpeg.py` (pins, sha256, atomic install); `GodooclipExportPlugin`/`ExportChoice`, unchanged; `release-addon.yml` as the model for the workflow.
+- **Build script** `addons/godooclip/tools/ffmpeg-build/build.sh`, run in a pinned Docker image (Debian stable with mingw-w64 and nasm):
+  - Pinned sources: FFmpeg 9.1 and openh264 v2.7.0, each checked by sha256.
+  - ffmpeg is built with `--disable-everything` and only godooclip's parts: pipe and file; rawvideo and pcm_f32le; mpegts; libopenh264 and aac; the mp4 muxer; the h264 and aac parsers and bsfs; scale, format, aformat, aresample and null/anull.
+  - Targets: linux64 (glibc, static libstdc++) and win64 (mingw, static).
+  - Output per platform: `ffmpeg(.exe)`, LICENSE.txt (LGPL v3 + GPL v3 + openh264 BSD-2; on win64 also the mingw-w64 runtime and winpthreads) and NOTICE.txt.
+- **Workflow** `.github/workflows/build-ffmpeg.yml`: on tag `godooclip-ffmpeg-9.1-1`, it builds both and uploads the archives and SHA256SUMS to a GitHub Release. The tag avoids `-v<digit>`, so `release-addon.yml` doesn't fire. The push needs the board's go-ahead.
+- **Fetch script:** pins that release's assets; `--build` runs the Docker build locally.
+- **Checks:**
+  - Local build: size and encoders.
+  - Wine: godooclip's exact commands.
+  - A nested-kwin demo report, and a 4.8 playtest export.
+- **Docs:** README, brief §4.5/§6.6, CHANGELOG.
+
+## Result
+**Built:**
+- **`addons/godooclip/tools/ffmpeg-build/`:**
+  - `build.sh` runs inside the container, and `run.sh` starts it with Docker as the current user.
+  - Two images, pinned by digest:
+    - `Dockerfile.linux64`: manylinux_2_28 (AlmaLinux 8, glibc 2.28, GCC 14).
+    - `Dockerfile.win64`: Debian 13 with mingw-w64, the win32 thread model.
+  - *(Changed from the plan, which had one Debian image:)*
+    - Debian 13 (trixie) gave a Linux binary that needs glibc 2.35, more than Godot's own export template needs (2.34; 4.7.2 needs 2.28).
+    - Debian 11 (bullseye) is past end of life, and its security archive no longer serves packages.
+  - **Sources:** FFmpeg 9.1 and openh264 2.7.0, pinned by sha256. The FFmpeg tarball's GPG signature checked out against the FFmpeg release key (FCF9…58D8).
+  - **Configure:** as planned, `--disable-everything --disable-autodetect --enable-version3` plus only the parts godooclip uses.
+    - Linux: libstdc++ and libgcc are linked in statically. Configure's own checks link with gcc, so `-lstdc++` is passed explicitly there.
+    - Windows: `--pkg-config=pkg-config`, because configure looks for `x86_64-w64-mingw32-pkg-config`, which isn't installed.
+  - **LICENSE.txt:**
+    - FFmpeg's LGPL v3 and GPL v3, and openh264's BSD-2.
+    - *Added:* the headers of every compiled FFmpeg file under other terms, found from the object files: `faandct.c`, `jfdctfst.c`, `jfdctint_template.c`, `jrevdct.c`, `avsscanf.c`, `fixed_dsp.c`, `mathematics.c`, `uuid.c` and `x86inc.asm` (ISC). Plus the IJG credit that FFmpeg's `LICENSE.md` asks for.
+    - The GCC runtime exception; on Windows the mingw-w64 runtime notices.
+    - openh264's only other-licence header (`msa_macros.h`) is MIPS-only and not compiled.
+  - **NOTICE.txt:** the versions, the source URLs with sha256, the build-script tag, the configure line and the patent note.
+- **`.github/workflows/build-ffmpeg.yml`:**
+  - It runs on tag `godooclip-ffmpeg-*`, after checking that the tag matches `build.sh`'s `BUILD_ID`.
+  - It builds both platforms and publishes the archives and SHA256SUMS with `--latest=false`. It is skipped on Forgejo, like `release-addon.yml`.
+- **`fetch_ffmpeg.py`:**
+  - It pins `godooclip-ffmpeg-9.1-1` by the sha256 of the local builds. Both builds are reproducible, so CI should give the same archives.
+  - It installs NOTICE.txt from the archive instead of writing one.
+  - New: `--build` builds locally (Docker) and installs without the pin check. `--update` reads this repo's release.
+- **Docs:** README (sizes, `--build`, licences), CHANGELOG, brief §4.5.
+
+**Checks:**
+- **Size:**
+  - `ffmpeg` is **6.2 MB**: glibc 2.28 symbols only, and `ldd` shows libc, libm and libpthread only.
+  - `ffmpeg.exe` is **6.4 MB**: it imports kernel32, msvcrt, shell32 and bcrypt only.
+  - The archives are about 2 MB. BtbN's binaries were 146 and 138 MB.
+- **Reproducible:** two builds of each platform gave the same sha256 (linux64 `973f…fdd`, win64 `6f96…4eb`).
+- **`-encoders`:** libopenh264 and aac are listed on Linux, and on Windows under Wine.
+- **godooclip's exact commands** (`FfmpegArgs.Build`, `BuildMux`, `BuildRemux`), on Linux and on Windows under Wine:
+  - Each command exited 0.
+  - The `.mp4` holds h264 Constrained Baseline 854×480, 5.0 s, plus aac LC 5.0 s. The remux `.mp4` holds the video only.
+- **Playtest export** (Godot 4.8, the project copy, nested kwin):
+  - The folder holds `ffmpeg` (6.2 MB, executable) and both notices.
+  - `report … Ok`; the clip is h264 Constrained Baseline at 709 kbit/s, plus aac.
+- **Gates:** Core 744; gdUnit4 `~Clip` 11; script tests 7 (one new: `--build` archives skip the pin); build without warnings.
+
+**Needs the board:**
+- **Push the tag `godooclip-ffmpeg-9.1-1`** (the workflow builds and publishes), then check that the release's SHA256SUMS match the pins.
+  - Until then, `fetch_ffmpeg.py` without `--build` fails: the release doesn't exist yet.
+  - Pushing the tag first also needs this card's files committed and pushed to GitHub.
+
+**Not verified:**
+- A real Windows machine (SmartScreen, Defender).
+- The workflow itself; it runs only on GitHub.
+- shellcheck: not installed here.

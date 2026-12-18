@@ -22,7 +22,8 @@ godooclip is a **runtime** addon: the `Godooclip` autoload ships in your game. A
    python3 addons/godooclip/tools/fetch_ffmpeg.py
    ```
 
-   - It downloads pinned LGPL builds for Windows and Linux x86_64 (about 180 MB and 60 MB) and checks their checksums.
+   - It downloads godooclip's own ffmpeg builds for Windows and Linux x86_64 and checks their checksums. Each is about 2 MB to download and about 6 MB unpacked.
+   - The builds hold only the parts of FFmpeg that godooclip uses, plus the openh264 encoder. `addons/godooclip/tools/ffmpeg-build/` builds them; `--build` runs that build on your machine with Docker instead of downloading.
    - It unpacks them into `addons/godooclip/ffmpeg/`. That folder holds a `.gdignore` and a `.gitignore`, so Godot doesn't import it and git doesn't commit it.
    - `python3 addons/godooclip/tools/fetch_ffmpeg.py linux64` fetches only one platform.
 
@@ -105,7 +106,10 @@ All settings are under *Project Settings → Godooclip*:
 
 ## Licences and patents
 
-- ffmpeg is LGPL v3 and runs as a separate program; godooclip doesn't link to it. `ffmpeg-NOTICE.txt` names the version and links to the source code. Keep both notice files next to the executable when you hand out a build.
+- ffmpeg is LGPL v3 and runs as a separate program; godooclip doesn't link to it.
+  - `ffmpeg-LICENSE.txt` holds the licences of everything built into it: FFmpeg (LGPL v3 and GPL v3, plus the headers of its files under other terms), openh264 (BSD-2) and the compiler runtimes.
+  - `ffmpeg-NOTICE.txt` names the versions and links to the source code.
+  - Keep both files next to the executable when you hand out a build.
 - **H.264 patents:**
   - The bundled build compiles the openh264 encoder from source. Cisco's patent licence covers only the openh264 binaries Cisco distributes itself, so it doesn't cover this build.
   - Use playtest builds for a small group of testers, never for a public release.

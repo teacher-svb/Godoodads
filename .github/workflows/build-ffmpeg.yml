@@ -1,0 +1,51 @@
+name: Build godooclip ffmpeg
+
+# Builds godooclip's minimal ffmpeg (addons/godooclip/tools/ffmpeg-build) for Linux and Windows x86_64
+# and publishes the archives as a GitHub Release, which addons/godooclip/tools/fetch_ffmpeg.py pins by
+# sha256 (brief godooclip §4.5). Tag format: godooclip-ffmpeg-<BUILD_ID of build.sh>, for example
+# godooclip-ffmpeg-9.1-1. It has no "-v<digit>", so the Release addon workflow ignores it.
+on:
+  push:
+    tags:
+      - "godooclip-ffmpeg-*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # Like release-addon.yml: Forgejo Actions also runs .github/workflows, but releases live on GitHub.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag against build.sh
+        run: |
+          build_id="$(sed -n 's/^BUILD_ID="\${FFMPEG_VERSION}-\([0-9]*\)"$/\1/p' addons/godooclip/tools/ffmpeg-build/build.sh)"
+          version="$(sed -n 's/^FFMPEG_VERSION=//p' addons/godooclip/tools/ffmpeg-build/build.sh)"
+          expected="godooclip-ffmpeg-$version-$build_id"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match build.sh ($expected)." >&2
+            exit 1
+          fi
+
+      - name: Build
+        run: bash addons/godooclip/tools/ffmpeg-build/run.sh dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "ffmpeg for godooclip's playtest exports: FFmpeg with only the parts godooclip uses, plus openh264."
+            echo "Built by \`addons/godooclip/tools/ffmpeg-build\` at this tag. Licences and the source links are inside each archive."
+            echo "Fetch it with \`python3 addons/godooclip/tools/fetch_ffmpeg.py\`; this is not an addon release."
+            echo
+            echo '```'
+            cat dist/SHA256SUMS
+            echo '```'
+          } > dist/notes.md
+          gh release create "$GITHUB_REF_NAME" dist/godooclip-ffmpeg-*.tar.xz dist/SHA256SUMS \
+            --title "godooclip ffmpeg ${GITHUB_REF_NAME#godooclip-ffmpeg-}" \
+            --notes-file dist/notes.md --latest=false

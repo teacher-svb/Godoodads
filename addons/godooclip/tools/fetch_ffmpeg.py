@@ -1,59 +1,45 @@
 #!/usr/bin/env python3
-"""Download the pinned LGPL ffmpeg builds that godooclip copies into playtest exports.
+"""Download the pinned ffmpeg builds that godooclip copies into playtest exports.
 
 Run it from anywhere; by default it fills addons/godooclip/ffmpeg/<platform>/ next to this script with
 ffmpeg (or ffmpeg.exe), LICENSE.txt and NOTICE.txt. The folder gets a .gdignore (Godot neither imports
 nor packs it) and a .gitignore (never committed). Brief godooclip section 4.5.
 
-The builds come from BtbN/FFmpeg-Builds: LGPL v3, no GPL parts, with openh264 compiled in. Each download is checked
-against the sha256 pinned below. BtbN deletes daily builds after a few weeks and keeps the month-end
-ones, so the pin is a month-end build. To move the pin, run with --update <autobuild tag> and paste
-what it prints.
+The builds are godooclip's own minimal ffmpeg: FFmpeg with only the parts godooclip uses, plus openh264,
+built by tools/ffmpeg-build/ and published as a GitHub Release of the Godoodads repository. Each
+download is checked against the sha256 pinned below. --build builds them locally with Docker instead.
 
 Python 3.8+, standard library only.
 """
 import argparse
+import glob
 import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
 import urllib.request
 import zipfile
 
-RELEASE_TAG = "autobuild-2026-11-30-12-45"
-VERSION = "n9.1-7-gb19b76de55"
-FFMPEG_COMMIT = "b19b76de55"
-BUILD_SCRIPTS_COMMIT = "c749f2e6531ef8ff4b83c5babe7af739d5243aa6"
+BUILD_ID = "9.1-1"
+RELEASE_TAG = "godooclip-ffmpeg-" + BUILD_ID
 BUILDS = {
-    "win64": ("ffmpeg-n9.1-7-gb19b76de55-win64-lgpl-9.1.zip",
-              "b6542fbb6d391bab3c52f77210e2403b3804b90241c3099f8497d8f4ca772536", "ffmpeg.exe"),
-    "linux64": ("ffmpeg-n9.1-7-gb19b76de55-linux64-lgpl-9.1.tar.xz",
-                "bf268ec74d429d326b1aabcce78012d463f383ada0a2d1c438f9343a753cb1d6", "ffmpeg"),
+    "win64": ("godooclip-ffmpeg-9.1-1-win64.tar.xz",
+              "6f96175dc67dc6f252b399f58a09456fcfb1e80d1e390b3418d2ddc691fcf4eb", "ffmpeg.exe"),
+    "linux64": ("godooclip-ffmpeg-9.1-1-linux64.tar.xz",
+                "973f4708509a5c4282f6c7700add673266ecaa7f8ae81f62c086ac0727a7afdd", "ffmpeg"),
 }
-DOWNLOAD = "https://github.com/BtbN/FFmpeg-Builds/releases/download/{tag}/{name}"
-API = "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/{tag}"
-DEFAULT_DEST = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ffmpeg"))
-
-NOTICE = """\
-ffmpeg ({binary}) is FFmpeg {version}, an LGPL build (BtbN/FFmpeg-Builds, release {tag}) with the
-H.264 encoder openh264 compiled in. godooclip runs it as a separate program to record playtest clips.
-
-Licence: GNU Lesser General Public License, version 3 (built with --enable-version3); see ffmpeg-LICENSE.txt.
-openh264 is under the BSD 2-Clause licence.
-
-Source code:
-  FFmpeg:             https://github.com/FFmpeg/FFmpeg/tree/{ffmpeg_commit}
-  Build scripts and the sources of the libraries built in:
-                      https://github.com/BtbN/FFmpeg-Builds/tree/{scripts_commit}
-
-H.264 patents: openh264's licence covers copyright only. Cisco pays the H.264 patent royalties only for
-the openh264 binaries Cisco distributes itself, and this build compiles openh264 from source, so those
-royalties do not cover it. This build is meant for playtest builds handed to a small group of testers,
-never for a public release.
-"""
+REPO = "teacher-svb/Godoodads"
+DOWNLOAD = "https://github.com/" + REPO + "/releases/download/{tag}/{name}"
+API = "https://api.github.com/repos/" + REPO + "/releases/tags/{tag}"
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_DEST = os.path.normpath(os.path.join(HERE, "..", "ffmpeg"))
+BUILD_SCRIPT = os.path.join(HERE, "ffmpeg-build", "run.sh")
+# Every archive holds <top>/bin/<binary>, <top>/LICENSE.txt and <top>/NOTICE.txt.
+EXTRA_FILES = ("LICENSE.txt", "NOTICE.txt")
 
 
 def sha256_of(path):
@@ -71,12 +57,13 @@ def download(url, target):
 
 
 def extract(archive, binary, dest):
-    """Copies bin/<binary> and LICENSE.txt out of a BtbN archive into dest. Returns the missing names."""
-    wanted = {"bin/" + binary: binary, "LICENSE.txt": "LICENSE.txt"}
+    """Copies bin/<binary>, LICENSE.txt and NOTICE.txt out of an archive into dest. Returns the missing names."""
+    wanted = {"bin/" + binary: binary}
+    wanted.update({name: name for name in EXTRA_FILES})
     found = set()
 
     def take(member_name, read):
-        # Archive entries look like ffmpeg-<version>-<platform>-lgpl-9.1/bin/ffmpeg.
+        # Archive entries look like godooclip-ffmpeg-<build>-<platform>/bin/ffmpeg.
         inner = member_name.split("/", 1)[1] if "/" in member_name else member_name
         if inner in wanted:
             target = os.path.join(dest, wanted[inner])
@@ -90,17 +77,17 @@ def extract(archive, binary, dest):
                 if not info.is_dir():
                     take(info.filename, lambda info=info: z.open(info))
     else:
-        with tarfile.open(archive, "r:xz") as t:
+        with tarfile.open(archive, "r:*") as t:
             for member in t:
                 if member.isfile():
                     take(member.name, lambda member=member: t.extractfile(member))
     return sorted(set(wanted) - found)
 
 
-def fetch(platform, dest, keep_archive=None):
+def fetch(platform, dest, keep_archive=None, check=True):
     """Installs one platform. The files are unpacked into a temporary folder next to the final one and
     swapped in only when all of them are written, so a failure or Ctrl-C leaves the previous install
-    (or none), never a mix."""
+    (or none), never a mix. check=False skips the pinned sha256 (archives built with --build)."""
     name, expected, binary = BUILDS[platform]
     folder = os.path.join(dest, platform)
     staging = os.path.join(dest, f".{platform}.partial")
@@ -113,7 +100,7 @@ def fetch(platform, dest, keep_archive=None):
                 print(f"{platform}: downloading {name}")
                 download(DOWNLOAD.format(tag=RELEASE_TAG, name=name), archive)
             actual = sha256_of(archive)
-            if actual != expected:
+            if check and actual != expected:
                 raise SystemExit(f"{platform}: checksum mismatch for {name}: expected {expected}, got {actual}. "
                                  "Nothing was installed.")
             missing = extract(archive, binary, staging)
@@ -121,9 +108,6 @@ def fetch(platform, dest, keep_archive=None):
                 raise SystemExit(f"{platform}: {name} lacks {', '.join(missing)}. Nothing was installed.")
         if platform == "linux64" and os.name != "nt":
             os.chmod(os.path.join(staging, binary), 0o755)
-        with open(os.path.join(staging, "NOTICE.txt"), "w", encoding="utf-8", newline="\n") as f:
-            f.write(NOTICE.format(binary=binary, version=VERSION, tag=RELEASE_TAG,
-                                  ffmpeg_commit=FFMPEG_COMMIT, scripts_commit=BUILD_SCRIPTS_COMMIT))
         old = os.path.join(dest, f".{platform}.old")
         shutil.rmtree(old, ignore_errors=True)
         if os.path.exists(folder):
@@ -133,6 +117,21 @@ def fetch(platform, dest, keep_archive=None):
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     print(f"{platform}: {os.path.join(folder, binary)} ({os.path.getsize(os.path.join(folder, binary)) / 1e6:.1f} MB)")
+
+
+def build_locally(platforms, dest):
+    """Builds the archives with tools/ffmpeg-build/run.sh (Docker) and installs them."""
+    if shutil.which("docker") is None or shutil.which("bash") is None:
+        raise SystemExit("--build needs docker and bash.")
+    with tempfile.TemporaryDirectory() as out:
+        subprocess.run(["bash", BUILD_SCRIPT, out, *platforms], check=True)
+        for platform in platforms:
+            archives = glob.glob(os.path.join(out, f"godooclip-ffmpeg-*-{platform}.tar.xz"))
+            if len(archives) != 1:
+                raise SystemExit(f"{platform}: the build left {len(archives)} archives in {out}.")
+            if sha256_of(archives[0]) != BUILDS[platform][1]:
+                print(f"{platform}: note: this build differs from the pinned release archive.")
+            fetch(platform, dest, archives[0], check=False)
 
 
 def mark_folder(dest):
@@ -149,13 +148,12 @@ def print_update(tag):
     request = urllib.request.Request(API.format(tag=tag), headers={"User-Agent": "godooclip-fetch-ffmpeg"})
     with urllib.request.urlopen(request) as response:
         release = json.load(response)
-    print(f'RELEASE_TAG = "{tag}"')
+    print(f'BUILD_ID = "{tag[len("godooclip-ffmpeg-"):]}"')
     for asset in release["assets"]:
         n = asset["name"]
-        for platform, suffix in (("win64", "-win64-lgpl-"), ("linux64", "-linux64-lgpl-")):
-            if suffix in n and "shared" not in n and n.startswith("ffmpeg-n"):
+        for platform in BUILDS:
+            if n.endswith(f"-{platform}.tar.xz"):
                 print(f'{platform}: {n} {asset.get("digest", "(no digest; download and hash it)")}')
-    print("Also set VERSION, FFMPEG_COMMIT and BUILD_SCRIPTS_COMMIT (the tag's commit in BtbN/FFmpeg-Builds).")
 
 
 def main(argv=None):
@@ -163,7 +161,8 @@ def main(argv=None):
     parser.add_argument("platforms", nargs="*", metavar="PLATFORM", help="win64, linux64 (default: both)")
     parser.add_argument("--dest", default=DEFAULT_DEST, help=f"target folder (default: {DEFAULT_DEST})")
     parser.add_argument("--archive", help="use this already downloaded archive (one platform only)")
-    parser.add_argument("--update", metavar="TAG", help="print the pins for another BtbN autobuild tag and exit")
+    parser.add_argument("--build", action="store_true", help="build locally with Docker instead of downloading")
+    parser.add_argument("--update", metavar="TAG", help="print the pins for another godooclip-ffmpeg release tag and exit")
     args = parser.parse_args(argv)
     if args.update:
         print_update(args.update)
@@ -174,7 +173,12 @@ def main(argv=None):
         parser.error(f"unknown platform {', '.join(unknown)}; choose from {', '.join(BUILDS)}")
     if args.archive and len(platforms) != 1:
         parser.error("--archive needs exactly one platform")
+    if args.archive and args.build:
+        parser.error("--archive and --build exclude each other")
     mark_folder(args.dest)
+    if args.build:
+        build_locally(platforms, args.dest)
+        return 0
     for platform in platforms:
         fetch(platform, args.dest, args.archive)
     return 0

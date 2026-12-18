@@ -112,14 +112,27 @@ An `EditorExportPlugin` copies ffmpeg next to the executable only for presets wi
 - **Messages:**
   - A tagged preset without fetched ffmpeg gets an error in the export log that names the fetch command.
   - A tagged preset on another platform gets a warning.
-- **The fetch script:**
-  - `addons/godooclip/tools/fetch_ffmpeg.py`, standard library only, pins BtbN/FFmpeg-Builds `autobuild-2026-11-30-12-45` (FFmpeg n9.1-7-gb19b76de55) by sha256.
-  - A month-end build, because BtbN deletes its daily builds after a few weeks; `--update <tag>` prints new pins.
-  - It keeps only the binary and `LICENSE.txt`, and writes `NOTICE.txt`: the version, the source links (FFmpeg commit, the build scripts' commit) and the patent note.
-- **The builds:**
-  - LGPL **v3** (`--enable-version3`), no GPL parts, with `--enable-libopenh264`.
-  - They are static and large: `ffmpeg.exe` 138 MB, `ffmpeg` 146 MB (downloads 178 MB and 59 MB). Every playtest build grows by that.
-- **openh264 checked (2026-12-18):** a demo report with the fetched Linux build encoded with openh264: Constrained Baseline, 742 kbit/s at 854×480, 20 fps, about 2.8 MB per 30 s. It was the first openh264 run.
+- **Our own minimal build** (`clp-m3-minimal-ffmpeg`): BtbN's LGPL builds, used at first, link about 60 libraries in statically and ship only FFmpeg's licence, so their notices could not be met (stern-reviewer). The board chose our own build.
+  - `addons/godooclip/tools/ffmpeg-build/`: `build.sh` and `run.sh` run in Docker images pinned by digest.
+    - Linux: `Dockerfile.linux64`, manylinux_2_28, so it needs glibc 2.28 like Godot 4.7. libstdc++ and libgcc are linked in.
+    - Windows: `Dockerfile.win64`, Debian 13 with mingw-w64, the win32 thread model; it imports system DLLs only.
+  - Sources: FFmpeg 9.1 (tarball signature checked against FFmpeg's release key) and openh264 2.7.0, pinned by sha256.
+  - Configure: `--disable-everything --disable-autodetect --enable-version3` plus only what `FfmpegArgs` uses:
+    - pipe and file; rawvideo and pcm_f32le; the mpegts demuxer;
+    - libopenh264 and aac; the mpegts and mp4 muxers;
+    - the h264 and aac parsers and bsfs; scale, format, aformat, aresample, null and anull.
+  - Size: `ffmpeg` 6.2 MB, `ffmpeg.exe` 6.4 MB (BtbN: 146 and 138 MB); archives of about 2 MB.
+  - Reproducible: two builds gave the same sha256 for each archive.
+  - **`LICENSE.txt`:**
+    - FFmpeg's LGPL v3 and GPL v3, and openh264's BSD-2.
+    - The licence header of every compiled FFmpeg file under other terms (libjpeg DCTs with the IJG credit, x86inc.asm under ISC, and others), collected from the build's object files.
+    - The GCC runtime exception; on Windows also the mingw-w64 runtime notices.
+  - **`NOTICE.txt`:** the versions, the source URLs with their sha256, the build-script tag, the configure line, and the patent note.
+  - Published by `.github/workflows/build-ffmpeg.yml` on the tag `godooclip-ffmpeg-<BUILD_ID>` as a GitHub Release, which `release-addon.yml` ignores.
+- **The fetch script:** `addons/godooclip/tools/fetch_ffmpeg.py`, standard library only.
+  - It pins that release's archives by sha256, and installs the binary, `LICENSE.txt` and `NOTICE.txt` from them in one swap.
+  - `--build` builds locally with Docker instead; `--update <tag>` prints new pins.
+- **openh264 checked (2026-12-18):** a demo report with BtbN's Linux build encoded with openh264: Constrained Baseline, 742 kbit/s at 854×480, 20 fps, about 2.8 MB per 30 s. It was the first openh264 run.
 
 ---
 

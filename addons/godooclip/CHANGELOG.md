@@ -23,5 +23,6 @@ First release. godooclip is a **runtime** addon for playtest builds: its `Godooc
 - **Playtest exports:**
   - Presets with the `playtest` feature tag get ffmpeg, its licence and a notice next to the executable.
   - Other exports get none of these files and record nothing.
-- **`tools/fetch_ffmpeg.py`:** downloads pinned LGPL ffmpeg builds with openh264 for Windows and Linux x86_64, checked by sha256.
+- **`tools/fetch_ffmpeg.py`:** downloads godooclip's own minimal ffmpeg for Windows and Linux x86_64 (about 6 MB each, LGPL v3, with openh264), checked by sha256, with every licence it needs.
+- **`tools/ffmpeg-build/`:** builds that ffmpeg reproducibly in Docker.
 - **Settings:** Enabled, Clip Size, Fps, Clip Seconds, Record Audio, Audio Seconds, Report Folder, Ffmpeg Path, Feature Tag.
