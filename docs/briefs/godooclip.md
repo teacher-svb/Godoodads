@@ -1,0 +1,160 @@
+# Project Godoodads: Godot Editor Tools
+
+## Sub-project 6: godooclip
+
+**Decisions by:** the board (Syndias)
+**Status:** plan approved on 2026-12-18 (Edugame card `addon-playtest-clip-2026-12-18`); this brief written in M0. Milestones M0–M3 in §7, tracked in the epic `godooclip` with the labels `v1.0.0` and `m0` to `m3`.
+**Reference material:** the research of 2026-12-18 on the Edugame card (measurements in §10). No third-party code is used.
+
+---
+
+### 1. Context
+
+Playtesters find bugs and confusing moments that are hard to describe afterwards. A recording of the last half minute before they press a button shows what happened. Recording all the time costs too much disk and CPU; a rolling buffer in memory costs neither, as long as the game side of the work stays small.
+
+Existing addons that were considered and don't fit: `Sanmopre/godot_streaming` (no audio, no rolling buffer) and *Playtest Reporter Pro* on itch.io (needs ffmpeg on the tester's PATH, Godot 4.5).
+
+---
+
+### 2. Goal
+
+Deliver a C# runtime addon for playtest builds. It keeps the last ~30 seconds of gameplay video and audio in memory. When the game asks for it, the clip is written to disk, and a default popup asks the playtester for a message. It works on Windows and Linux, and only in builds with a `playtest` feature tag; a release build holds neither the recorder nor ffmpeg.
+
+---
+
+### 3. Technical baseline
+
+| Item | Decision |
+|---|---|
+| Engine | Godot 4.7 or later, .NET build, Forward+ or Mobile (needs a `RenderingDevice`) |
+| Language | C# |
+| Addon | `addons/godooclip/`, namespace `Godoodads.Clip`, release tag `godooclip-v<version>` |
+| Usage | **Runtime**, like godooflip. The editor plugin registers project settings and, in M3, the export hook |
+| Capture | Downscaled `SubViewport` copy of the root viewport (default 960×540), async GPU readback |
+| Encoder | A bundled ffmpeg process fed over stdin. Shipped builds use an **LGPL** ffmpeg with **openh264**; no GPL binary ships (patents: §6.6) |
+| Buffer | MPEG-TS from ffmpeg's stdout, kept in a ring cut at keyframes (one keyframe per second) |
+| Testing | Core unit tests without the engine (TS ring), demo scene with measurements, `ffprobe` on saved clips |
+
+#### Layout
+
+```
+addons/godooclip/
+  plugin.cfg, README.md, CHANGELOG.md
+  Core/        TS packet ring cut at keyframes, audio PCM ring (M1)
+  Runtime/     ClipRecorder (capture, ffmpeg process, save), autoload and popup (M2)
+  Editor/      Plugin: project settings, export hook (M3)
+demo/godooclip/
+tools/fetch_ffmpeg.py   (M3)
+```
+
+---
+
+### 4. Functional requirements
+
+#### 4.1 Capture (M0)
+
+- A `SubViewport` at the clip size holds a `TextureRect` that shows the root viewport's texture, so the GPU downscales and the HUD is included. The readback cost does not depend on the window size (a 4K monitor with `canvas_items` stretch gives a 4K root texture).
+- Frames are read with `RenderingDevice.TextureGetDataAsync` (through `RenderingServer.TextureGetRdTexture`), paced by time at the fps setting (default 30, so every second frame at 60 fps). The synchronous `Texture2D.GetImage()` blocks 11–13 ms and is not used.
+- The pixel format is read at runtime from the RD texture (RGBA or BGRA, 8-bit or half-float HDR) and passed to ffmpeg as its `pix_fmt`. An unknown format gives one error and stops the recorder.
+- Under the Compatibility renderer there is no `RenderingDevice`: the recorder disables itself with one clear warning and no errors.
+
+#### 4.2 Encoder and ring (M0)
+
+- ffmpeg runs as a child process: arguments as a list (paths with spaces), `CreateNoWindow` on Windows, raw frames on stdin, `-g <fps>` (one keyframe per second), MPEG-TS on stdout. stderr is drained into a short tail for error messages. On quit, stdin is closed, then ffmpeg gets 2 s before it is killed.
+- **Timestamps follow the clock, not the capture.** ffmpeg's rawvideo input stamps each frame from its count at `-framerate`, so a missing frame would shorten video time against real time, the ring (which trims by PTS) would hold more than the clip length, and audio (M1, wall time) would drift. So the writer thread sends exactly one frame per 1/fps tick of a monotonic clock: the newest captured frame, or the previous one again when the game delivered none in time (slow frames, readback late). Frames that arrive faster are replaced by newer ones, never queued. When stdin blocks because ffmpeg falls behind, the writer catches up with repeats of the last frame so the count stays tied to time; repeats and replaced frames are counted for the measurements.
+- The encoder is probed from `ffmpeg -encoders`: `libopenh264` first, else `libx264 -preset ultrafast` (developer machines only; GPL).
+- C# keeps stdout in a ring of whole GOPs. A GOP starts at a video packet with `payload_unit_start` and `random_access_indicator`. The oldest GOPs are dropped while the rest still covers the clip length, so a clip is between the length and the length plus one second. The latest PAT and PMT are kept so every snapshot is a valid stream.
+- `SaveClip(path)` writes the snapshot as a video-only `.ts` (M0); from M1 the save produces an `.mp4` with audio.
+- ffmpeg path is a project setting; empty means next to the executable, then PATH.
+
+#### 4.3 Audio (M1)
+
+An `AudioEffectCapture` added to the Master bus at runtime keeps 30 s of PCM (about 11 MB). At save, a second ffmpeg run copies the video stream and adds the audio into an `.mp4`, in sync within one video frame.
+
+#### 4.4 Save flow and popup (M2)
+
+One autoload with `SaveClip()`, a `ClipSaved` signal and a hook for extra files and text. The default popup on its own `CanvasLayer` asks for a message and shows the report folder `user://playtest/<timestamp>/` (clip, `message.txt`, extra files). It works with keyboard and controller. The game decides the trigger (Edugame: F9 / controller Select) and the pause.
+
+#### 4.5 Export and ffmpeg (M3)
+
+An `EditorExportPlugin` copies ffmpeg next to the executable only for presets with the `playtest` feature. `tools/fetch_ffmpeg.py` downloads pinned LGPL builds with openh264 (Windows and Linux x64) into a git-ignored folder; ffmpeg is never committed. The licence text and the source link go into the export.
+
+---
+
+### 5. Settings
+
+Project settings under `godooclip/`: clip size, fps, clip length in seconds, ffmpeg path, feature tag (M3). The recorder reads them with defaults, so it works with the plugin disabled.
+
+---
+
+### 6. Known pitfalls
+
+1. Sync readback (`GetImage`) stalls the GPU pipeline for 11–13 ms at any resolution (§10).
+2. The root viewport's size follows the window, not the project's base size, under `canvas_items` stretch.
+3. The RD texture format differs per machine and per HDR setting; never assume RGBA8.
+4. Windows: a console process opens a window unless `CreateNoWindow` is set; a pipe that is not drained (stdout or stderr) blocks ffmpeg.
+5. x264 is GPL. Shipping it as a separate executable would be possible with the licence and source, but the board chose an LGPL build with openh264.
+6. **H.264 patents are not settled by the licence choice.** openh264's BSD licence covers copyright only. Cisco pays the H.264 patent royalties only for the openh264 binaries Cisco distributes itself; an ffmpeg build that compiles openh264 from source (as the usual LGPL builds do) is not covered. **Open board decision for M3:** accept the risk for playtest-only builds sent to a few testers, or have ffmpeg load Cisco's binary (`libopenh264` as a shared library downloaded from Cisco), or use a patent-free codec (VP8/VP9/AV1 cost far more CPU, §10).
+7. SmartScreen and antivirus may react to a bundled `ffmpeg.exe` (checked on the Edugame card `addon-playtest-clip-windows-test`).
+
+---
+
+### 7. Milestones
+
+Each milestone ends with a board review card.
+
+| # | Milestone | Content |
+|---|---|---|
+| M0 | Video ring | This brief, the TS ring in Core, capture node, ffmpeg process, `SaveClip` to `.ts`, demo, measurements |
+| M1 | Audio | PCM ring, mux into `.mp4`, sync check with a beep-and-flash demo |
+| M2 | Save flow | Autoload, `ClipSaved`, extra-file hook, default popup, report folder |
+| M3 | Export and release | Export hook, ffmpeg fetch script, notices, README, CHANGELOG, 1.0.0 |
+
+---
+
+### 8. Acceptance criteria
+
+- `ffprobe` reads a saved clip as H.264, 28–32 s, at the configured size. (M0)
+- A clip saved while the demo runs below the fps setting (for example `Engine.MaxFps = 20` with fps 30) covers the same real time as its duration, within 1 s: a timer shown in the frame reads the same span as ffprobe's duration. (M0)
+- The game side costs at most ~1 ms per frame at 960×540 in the demo, measured. (M0)
+- Compatibility renderer: one message, no errors, no capture. (M0)
+- Audio and picture in sync within one video frame. (M1)
+- One call gives a report folder with the `.mp4` and the message; the popup works with keyboard and controller. (M2)
+- A playtest export holds the recorder and ffmpeg; a release export holds neither, checked on the export file list. (M3)
+
+---
+
+### 9. Out of scope for v1
+
+- Surviving a crash (ffmpeg segment files on disk instead of the memory ring): idea card `clp-idea-crash-survival`.
+- The Compatibility renderer, GDScript-only projects, web and mobile exports.
+- A no-ffmpeg fallback (own MJPEG `.avi`: about the same CPU and 50 MB per clip).
+- Uploading reports.
+
+---
+
+### 10. Measurements (research, 2026-12-18)
+
+Throwaway GDScript project, Godot 4.8, Forward+ (Vulkan), Radeon 780M, 1920×1080, 1500 meshes, capture every second frame. Median frame times (every mode had occasional ~90 ms spikes from the nested test compositor):
+
+| Readback | Median frame time | Cost |
+|---|---|---|
+| none | 6.8 ms | n/a |
+| sync `get_image()`, 1080p | 15.4 ms | +8.6 ms |
+| sync `get_image()`, 960×540 copy | 14.7 ms | +7.9 ms |
+| async, 1080p | 8.8 ms | +2.0 ms |
+| async, 960×540 copy | 7.4 ms | +0.5 ms |
+
+The async texture was 4 bytes per pixel (`rd_format=36`) on this machine.
+
+ffmpeg 9.1, 30 s at 30 fps of a hard test pattern, raw RGBA through a pipe:
+
+| Encoder | CPU | Size per 30 s |
+|---|---|---|
+| x264 ultrafast, 960×540 | 0.19 core | 17 MB |
+| x264 ultrafast, 1280×720 | 0.37 core | 28 MB |
+| x264 veryfast, 1280×720 | 0.5–0.7 core | 10–13 MB |
+| x264 ultrafast, 1920×1080 | 0.67 core | 58 MB |
+| VP8 realtime, 1280×720 | 3.5 cores | 15 MB |
+
+ffmpeg peaked at about 230 MB of RAM at 720p. openh264 was not measured; it is checked in M0 only if a build with it is at hand, otherwise in M3 with the fetched build. The research used Godot 4.8; the suite targets 4.7, where `TextureGetDataAsync` exists (since 4.4).
