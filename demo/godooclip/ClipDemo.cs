@@ -26,6 +26,8 @@ public partial class ClipDemo : Node3D
     [Export] public Label StatsLabel { get; set; }
 
     ulong _startUsec;
+    AudioStreamPlayer _tick;
+    long _lastTickSecond = -1;
     ulong _lastFrameUsec;
     double _saveAfter = -1;
     bool _quitAfterSave;
@@ -43,6 +45,9 @@ public partial class ClipDemo : Node3D
     public override void _Ready()
     {
         _startUsec = Time.GetTicksUsec();
+        _tick = new AudioStreamPlayer { Stream = MakeTick(), VolumeDb = -6 };
+        AddChild(_tick);
+        Recorder?.Connect(ClipRecorder.SignalName.ClipSaved, Callable.From<string, Error>(OnClipSaved));
         _lastFrameUsec = _startUsec;
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
@@ -93,6 +98,11 @@ public partial class ClipDemo : Node3D
         double frameMs = (nowUsec - _lastFrameUsec) / 1000.0;
         _lastFrameUsec = nowUsec;
         TimerLabel.Text = seconds.ToString("0.00");
+        if ((long)seconds != _lastTickSecond)
+        {
+            _lastTickSecond = (long)seconds;
+            _tick.Play();
+        }
         _frameMsAverage = _frameMsAverage * 0.95 + delta * 1000 * 0.05;
 
         foreach (var child in GetNode("Shapes").GetChildren())
@@ -120,7 +130,7 @@ public partial class ClipDemo : Node3D
         {
             _saveAfter = -1;
             Save();
-            if (_quitAfterSave) GetTree().Quit();
+            // Quits when ClipSaved arrives (OnClipSaved), so the save can finish.
         }
     }
 
@@ -175,12 +185,37 @@ public partial class ClipDemo : Node3D
     void Save()
     {
         if (Recorder == null) return;
-        string path = $"user://clips/clip_{DateTime.Now:yyyyMMdd_HHmmss}.ts";
+        string path = $"user://clips/clip_{DateTime.Now:yyyyMMdd_HHmmss}.mp4";
         var err = Recorder.SaveClip(path);
         double seconds = (Time.GetTicksUsec() - _startUsec) / 1e6;
         GD.Print($"godooclip demo: save at {seconds:0.00} s -> {ProjectSettings.GlobalizePath(path)}: {err}; " +
             $"sent {Recorder.FramesSent} repeated {Recorder.FramesRepeated} replaced {Recorder.FramesReplaced} " +
             $"skipped {Recorder.FramesSkipped} readbacks {Recorder.Readbacks} dropped {Recorder.ReadbacksDropped} " +
             $"request {Recorder.MeanRequestMs:0.000} ms frame {_frameMsAverage:0.0} ms");
+        if (err != Error.Ok && _quitAfterSave) GetTree().Quit();
+    }
+
+    void OnClipSaved(string path, Error error)
+    {
+        double seconds = (Time.GetTicksUsec() - _startUsec) / 1e6;
+        GD.Print($"godooclip demo: saved at {seconds:0.00} s -> {ProjectSettings.GlobalizePath(path)}: {error}");
+        if (_quitAfterSave) GetTree().Quit();
+    }
+
+    // A 25 ms click at 1.5 kHz, played on every whole second of the timer: a saved clip can be checked by
+    // ear against the timer.
+    static AudioStreamWav MakeTick()
+    {
+        const int rate = 44100;
+        int n = rate * 25 / 1000;
+        var data = new byte[n * 2];
+        for (int i = 0; i < n; i++)
+        {
+            double envelope = 1 - i / (double)n;
+            short v = (short)(Math.Sin(2 * Math.PI * 1500 * i / rate) * envelope * 0.6 * short.MaxValue);
+            data[2 * i] = (byte)v;
+            data[2 * i + 1] = (byte)(v >> 8);
+        }
+        return new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = rate, Data = data };
     }
 }

@@ -50,6 +50,28 @@ public sealed class PcmRing
     }
 
     /// <summary>
+    /// Advances the index by <paramref name="frames"/> of silence: the frames the capture effect discarded
+    /// while its buffer was full (a long freeze). The index then keeps following the mixer's own frame count
+    /// (pushed + discarded), so <see cref="AudioClock"/> maps the audio before the gap to the right time.
+    /// </summary>
+    public void AppendSilence(long frames)
+    {
+        if (frames < 0) throw new ArgumentOutOfRangeException(nameof(frames));
+        lock (_gate)
+        {
+            long write = Math.Min(frames, CapacityFrames);
+            _total += frames - write;
+            for (long i = 0; i < write; i++)
+            {
+                int at = (int)(_total % CapacityFrames) * 2;
+                _samples[at] = 0;
+                _samples[at + 1] = 0;
+                _total++;
+            }
+        }
+    }
+
+    /// <summary>
     /// Frames [<paramref name="from"/>, <paramref name="from"/> + <paramref name="count"/>) interleaved; frames
     /// not held (too old, not yet recorded, or negative indices) are silence.
     /// </summary>

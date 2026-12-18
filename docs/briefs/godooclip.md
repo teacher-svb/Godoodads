@@ -73,6 +73,7 @@ tools/fetch_ffmpeg.py   (M3)
 An `AudioEffectCapture` added to the Master bus at runtime keeps 30 s of PCM (about 11 MB). At save, a second ffmpeg run copies the video stream and adds the audio into an `.mp4`, in sync within one video frame.
 
 - **One clock** (`ClipClock`, Stopwatch seconds) for both streams. Audio: each pull of the capture buffer anchors the newest frame index to the time of the last mix; the median of the recent anchors maps any audio frame to the clock (`AudioClock`). Video: stream frame k was sent at tick k (plus the ticks skipped after a long stall) of the writer's clock; the picture it carries was requested on average `MeanContentDelay` earlier. So the clip's first frame showed at writer start + tick / fps − mean delay (`ClipClock.ShownAt`).
+- `SaveClip(path)` returns at once (Busy while a save runs, Unavailable while nothing is buffered); a background task writes the file and `ClipSaved(path, error)` follows on the main thread. `.mp4` gets the audio, `.ts` stays video-only, `.mp4` without audio (setting off, or nothing recorded yet) copies the video only. Frames the capture effect discards during a long freeze are kept as silence, so older audio keeps its time.
 - The mux reads the `.ts` snapshot from a temp file and the audio from stdin (f32le stereo), copies the video, encodes AAC 96 kbit/s and stops at the shorter stream. ffmpeg starts each input at 0, so the audio handed over starts at the clip's first frame, with silence where none was recorded.
 
 #### 4.4 Save flow and popup (M2)
@@ -87,7 +88,7 @@ An `EditorExportPlugin` copies ffmpeg next to the executable only for presets wi
 
 ### 5. Settings
 
-Project settings under `godooclip/`: clip size (default 854×480), fps (default 20), clip length in seconds (default 30), ffmpeg path, feature tag (M3). The defaults keep a clip small (board decision 2026-12-18, `clp-m0-clip-size`: about 45% of the size at 960×540, 30 fps, CRF 23). The recorder reads them with defaults, so it works with the plugin disabled.
+Project settings under `godooclip/`: clip size (default 854×480), fps (default 20), clip length in seconds (default 30), record audio (default on), ffmpeg path, feature tag (M3). The defaults keep a clip small (board decision 2026-12-18, `clp-m0-clip-size`: about 45% of the size at 960×540, 30 fps, CRF 23). The recorder reads them with defaults, so it works with the plugin disabled.
 
 ---
 

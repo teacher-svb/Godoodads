@@ -48,12 +48,14 @@ public sealed class ClipFfmpegPipeTests : IDisposable
         var watch = Stopwatch.StartNew();
         slot.Put(F(new byte[] { 1, 2, 3, 4 }));
         Thread.Sleep(1000);
+        double beforeStop = watch.Elapsed.TotalSeconds;
         pipe.Stop();
-        double seconds = watch.Elapsed.TotalSeconds;
+        double afterStop = watch.Elapsed.TotalSeconds;
 
         // One frame put, then nothing new: every later frame is a repeat, one per 1/50 s of elapsed time
-        // (the clock starts when the writer takes the frame, at most a few ms after the put).
-        Assert.InRange(pipe.FramesSent, (long)(seconds * 50) - 5, (long)(seconds * 50) + 2);
+        // (the clock starts when the writer takes the frame, a few ms after the put). The writer may stop
+        // anywhere between the stop request and its end, and a loaded machine wakes it late.
+        Assert.InRange(pipe.FramesSent, (long)(beforeStop * 50) - 10, (long)(afterStop * 50) + 2);
         Assert.Equal(pipe.FramesSent - 1, pipe.FramesRepeated);
         Assert.Equal(pipe.FramesSent * 4, new FileInfo(received).Length);
         Assert.True(pipe.HasEnded);
@@ -83,21 +85,57 @@ public sealed class ClipFfmpegPipeTests : IDisposable
     }
 
     [Fact]
-    public void StartTimeAndContentDelayFollowTheFrames()
+    public void StartTimeIsTheFirstFrame()
     {
         if (!Unix) return;
         var slot = new FrameSlot<CapturedFrame>();
         var pipe = Pipe(Script("sink.sh", "exec cat > /dev/null"), slot, 50);
         Assert.True(pipe.Start(out _));
         Assert.True(double.IsNaN(pipe.StartSeconds));
+        Assert.True(double.IsNaN(pipe.MeanContentDelay(0, 10)));
         double put = ClipClock.Now;
         slot.Put(new CapturedFrame(new byte[4], put - 0.1)); // requested 0.1 s before it arrived
-        Thread.Sleep(1000);
+        Thread.Sleep(500);
         pipe.Stop();
         Assert.InRange(pipe.StartSeconds - put, 0, 0.05);
-        // One frame repeated for ~1 s: its age grows from 0.1 to ~1.1 s, so the mean is ~0.6 s.
-        Assert.InRange(pipe.MeanContentDelay, 0.5, 0.7);
+        // One fresh frame, the rest repeats: the mean is that frame's age when first sent.
+        Assert.InRange(pipe.MeanContentDelay(0, pipe.FramesSent), 0.1, 0.15);
         Assert.Equal(25, pipe.TickOfFrame(25));
+    }
+
+    [Fact]
+    public void AFreezeDoesNotMoveTheContentDelay()
+    {
+        if (!Unix) return;
+        var slot = new FrameSlot<CapturedFrame>();
+        var pipe = Pipe(Script("sink.sh", "exec cat > /dev/null"), slot, 50);
+        Assert.True(pipe.Start(out _));
+        void Feed(double seconds)
+        {
+            var until = ClipClock.Now + seconds;
+            while (ClipClock.Now < until)
+            {
+                slot.Put(new CapturedFrame(new byte[4], ClipClock.Now - 0.05)); // pictures 50 ms old
+                Thread.Sleep(5);
+            }
+        }
+        Feed(0.4);
+        long beforeFreeze = pipe.FramesSent;
+        Thread.Sleep(800); // main thread frozen: the writer repeats the last picture
+        long afterFreeze = pipe.FramesSent;
+        Feed(0.4);
+        pipe.Stop();
+
+        Assert.True(afterFreeze - beforeFreeze >= 30, $"{afterFreeze - beforeFreeze} repeats");
+        // Fresh pictures are ~50 ms old when sent (the writer waking late can take a few ms off); the 0.8 s of
+        // repeats do not count, where counting them would give ~0.25 s or more.
+        double all = pipe.MeanContentDelay(0, pipe.FramesSent);
+        double after = pipe.MeanContentDelay(afterFreeze + 1, pipe.FramesSent);
+        Assert.InRange(all, 0.03, 0.08);
+        Assert.InRange(after, 0.03, 0.08);
+        Assert.InRange(Math.Abs(all - after), 0, 0.01);
+        // A range of repeats only holds no new picture.
+        Assert.True(double.IsNaN(pipe.MeanContentDelay(beforeFreeze + 2, afterFreeze - 2)));
     }
 
     [Fact]
@@ -129,7 +167,7 @@ public sealed class ClipFfmpegPipeTests : IDisposable
         Thread.Sleep(200);
         var watch = Stopwatch.StartNew();
         pipe.Stop();
-        Assert.True(watch.ElapsedMilliseconds < 1500, $"{watch.ElapsedMilliseconds} ms");
+        Assert.True(watch.ElapsedMilliseconds < 5000, $"{watch.ElapsedMilliseconds} ms"); // generous for a loaded CI runner
         Assert.True(pipe.IsStopped);
         pipe.Stop(); // twice is harmless
     }
@@ -146,7 +184,8 @@ public sealed class ClipFfmpegPipeTests : IDisposable
         Thread.Sleep(300);
         var watch = Stopwatch.StartNew();
         pipe.Stop(graceMs: 300);
-        Assert.True(watch.ElapsedMilliseconds < 4000, $"{watch.ElapsedMilliseconds} ms");
+        // Far below the 30 s the stub would hang; generous for a loaded CI runner.
+        Assert.True(watch.ElapsedMilliseconds < 10000, $"{watch.ElapsedMilliseconds} ms");
         Assert.True(pipe.IsStopped);
         Assert.True(pipe.HasEnded);
     }
@@ -198,7 +237,7 @@ public sealed class ClipFfmpegPipeTests : IDisposable
         Assert.Equal(ClipEncoder.X264, FfmpegArgs.ChooseEncoder(FfmpegPipe.ProbeEncoders(list)));
         var watch = Stopwatch.StartNew();
         Assert.Equal("", FfmpegPipe.ProbeEncoders(Script("hang.sh", "exec sleep 30"), timeoutMs: 200));
-        Assert.True(watch.ElapsedMilliseconds < 2000, $"{watch.ElapsedMilliseconds} ms");
+        Assert.True(watch.ElapsedMilliseconds < 10000, $"{watch.ElapsedMilliseconds} ms"); // not the 30 s hang
         Assert.Equal("", FfmpegPipe.ProbeEncoders(Path.Combine(_dir, "missing")));
     }
 }

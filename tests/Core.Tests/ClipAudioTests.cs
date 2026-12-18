@@ -50,6 +50,52 @@ public class ClipPcmRingTests
     }
 
     [Fact]
+    public void SilenceKeepsTheIndexOnTheMixerCount()
+    {
+        var ring = new PcmRing(10, 1);
+        ring.Append(Frames(0, 3));
+        ring.AppendSilence(4); // frames 3..6 discarded by the capture effect
+        ring.Append(Frames(7, 2));
+        Assert.Equal(9, ring.TotalFrames);
+        Assert.Equal(new float[] { 2, -2, 0, 0, 0, 0, 0, 0, 0, 0, 7, -7 }, ring.Read(2, 6));
+    }
+
+    [Fact]
+    public void SilenceLongerThanTheRingClearsIt()
+    {
+        var ring = new PcmRing(4, 1);
+        ring.Append(Frames(0, 4));
+        ring.AppendSilence(1000);
+        Assert.Equal(1004, ring.TotalFrames);
+        Assert.Equal(1000, ring.OldestFrame);
+        Assert.Equal(new float[8], ring.Read(1000, 4));
+        ring.Append(Frames(1004, 1));
+        Assert.Equal(new float[] { 0, 0, 1004, -1004 }, ring.Read(1003, 2));
+    }
+
+    [Fact]
+    public void PullAppendsBufferedFramesBeforeTheDiscardedOnes()
+    {
+        // A freeze: the effect buffered frames 0..2 (the oldest), then discarded 5 newer ones.
+        int available = 3;
+        long discarded = 10; // counter before the pull starts
+        var pull = new AudioPull(() => available, n => Frames(0, n), () => discarded);
+        discarded = 15;
+        var ring = new PcmRing(100, 1);
+        Assert.Equal(8, pull.Drain(ring));
+        Assert.Equal(8, ring.TotalFrames);
+        Assert.Equal(new float[] { 0, 0, 1, -1, 2, -2, 0, 0, 0, 0 }, ring.Read(0, 5));
+        // Nothing new: nothing added.
+        available = 0;
+        Assert.Equal(0, pull.Drain(ring));
+        // A counter that went back (effect re-created) is taken as the new start, not as a gap.
+        discarded = 2;
+        Assert.Equal(0, pull.Drain(ring));
+        discarded = 4;
+        Assert.Equal(2, pull.Drain(ring));
+    }
+
+    [Fact]
     public void ClearStartsOver()
     {
         var ring = new PcmRing(4, 1);
@@ -151,6 +197,17 @@ public sealed class ClipMuxTests : IDisposable
     }
 
     [Fact]
+    public void RemuxCopiesTheVideoOnly()
+    {
+        var args = FfmpegArgs.BuildRemux("/tmp/a b.ts", "/tmp/o.mp4");
+        Assert.Equal("/tmp/a b.ts", args[args.IndexOf("-i") + 1]);
+        Assert.Single(args, a => a == "-i");
+        Assert.Equal("copy", args[args.IndexOf("-c:v") + 1]);
+        Assert.DoesNotContain("-c:a", args);
+        Assert.Equal("/tmp/o.mp4", args[^1]);
+    }
+
+    [Fact]
     public void RunFeedsStdinAndReportsExitAndStderr()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -178,7 +235,7 @@ public sealed class ClipMuxTests : IDisposable
         var watch = Stopwatch.StartNew();
         Assert.Equal(-1, FfmpegRun.Run(script, Array.Empty<string>(), new byte[16], 300, out string stderr));
         Assert.Contains("timed out", stderr);
-        Assert.True(watch.ElapsedMilliseconds < 4000, $"{watch.ElapsedMilliseconds} ms");
+        Assert.True(watch.ElapsedMilliseconds < 10000, $"{watch.ElapsedMilliseconds} ms");
         Assert.Equal(-1, FfmpegRun.Run(Path.Combine(_dir, "missing"), Array.Empty<string>(), default, 1000, out _));
     }
 

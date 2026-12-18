@@ -97,6 +97,17 @@ public static class FfmpegArgs
     }
 
     /// <summary>
+    /// Arguments that copy the clip's MPEG-TS from <paramref name="videoPath"/> into an MP4 without audio
+    /// (audio off, or no audio recorded yet).
+    /// </summary>
+    public static List<string> BuildRemux(string videoPath, string outputPath) => new()
+    {
+        "-hide_banner", "-loglevel", "warning", "-y",
+        "-i", videoPath, "-map", "0:v:0", "-c:v", "copy",
+        "-movflags", "+faststart", "-f", "mp4", outputPath,
+    };
+
+    /// <summary>
     /// The ffmpeg executable: <paramref name="setting"/> when it is set (an absolute path, already
     /// globalised) and exists, else next to the game's executable, else the first match on PATH. Null if
     /// none exists. <paramref name="settingMissing"/> is true when a set path was not found, so the caller can

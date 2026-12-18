@@ -16,7 +16,8 @@ public static class ClipClock
 
     /// <summary>
     /// The time the picture sent at clock tick <paramref name="tick"/> showed in the game: the writer's start
-    /// plus tick / fps, minus the mean age of the sent content (<see cref="FfmpegPipe.MeanContentDelay"/>).
+    /// plus tick / fps, minus the mean age of the new pictures in the clip
+    /// (<see cref="FfmpegPipe.MeanContentDelay(long, long)"/>).
     /// The tick of a stream frame is <see cref="FfmpegPipe.TickOfFrame"/>.
     /// </summary>
     public static double ShownAt(double writerStart, long tick, int fps, double meanContentDelay) =>

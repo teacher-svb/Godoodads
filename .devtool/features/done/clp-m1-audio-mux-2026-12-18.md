@@ -6,7 +6,7 @@ assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T16:30:00.000Z"
-modified: "2026-12-18T17:40:00.000Z"
+modified: "2026-12-18T18:20:00.000Z"
 completedAt: "2026-12-18T17:40:00.000Z"
 labels: ["v1.0.0", "m1", "adapters"]
 order: "c2"
@@ -51,3 +51,11 @@ order: "c2"
 - **Checks:** Core **703 passed**, gdUnit4 `~Clip` 1 passed, build without warnings. Demo 12 s: h264 854×480, 11.85 s.
 
 **Not verified here:** real audio from Godot (the Dummy driver question) and the sync itself. Both are for `clp-m1-audio-runtime` and `clp-m1-sync-check`. The mux's ±30 ms start alignment is ffmpeg's AAC priming, so `clp-m1-sync-check` should measure the end-to-end offset in the saved file, not trust the stream start times.
+
+### Review (stern-reviewer, 2026-12-18)
+Verdict **block**: two defects, fixed in `clp-m1-audio-runtime` (they only matter once that card builds on them).
+1. **Blocker:** `MeanContentDelay` averages every frame since the start, repeats included. A 3 s freeze puts a later clip's start ~140 ms early, and the error stays all session. Fix: the delay of fresh frames only, per stream frame, averaged over the clip's frames.
+2. **Major:** frames the capture effect discards after a freeze would shift all older audio by the gap. Fix: `PcmRing.AppendSilence`, so the index follows the mixer's count (pushed + discarded).
+
+Reviewer confirmed correct: skip bookkeeping and `TickOfFrame`, `FirstPts` as frame 0, mux start alignment, `FfmpegRun` without deadlocks, ring index math, locking.
+Nits: anchors are mix time, not output time (output latency; measured in `clp-m1-sync-check`); the save reads several values non-atomically (documented); `ProbeEncoders` duplicates `FfmpegRun` (backlog `clp-idea-ffmpeg-run-capture`).

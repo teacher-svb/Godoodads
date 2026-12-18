@@ -13,11 +13,13 @@ public static class ClipSettings
     public const string FpsKey = "godooclip/fps";
     public const string ClipSecondsKey = "godooclip/clip_seconds";
     public const string FfmpegPathKey = "godooclip/ffmpeg_path";
+    public const string RecordAudioKey = "godooclip/record_audio";
 
     public static readonly Vector2I DefaultClipSize = new(854, 480);
     public const int DefaultFps = 20;
     public const double DefaultClipSeconds = 30;
     public const string DefaultFfmpegPath = "";
+    public const bool DefaultRecordAudio = true;
 
     public const int MinSide = 16;
     public const int MaxSide = 4096;

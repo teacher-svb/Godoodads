@@ -20,6 +20,8 @@ public partial class GodooclipPlugin : EditorPlugin
             PropertyHint.Range, $"{ClipSettings.MinFps},{ClipSettings.MaxFps},1");
         Register(ClipSettings.ClipSecondsKey, ClipSettings.DefaultClipSeconds, Variant.Type.Float,
             PropertyHint.Range, "1,300,1,suffix:s");
+        Register(ClipSettings.RecordAudioKey, ClipSettings.DefaultRecordAudio, Variant.Type.Bool,
+            PropertyHint.None, "");
         Register(ClipSettings.FfmpegPathKey, ClipSettings.DefaultFfmpegPath, Variant.Type.String,
             PropertyHint.GlobalFile, "");
     }

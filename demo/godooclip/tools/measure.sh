@@ -22,7 +22,8 @@ run_demo() { # log, user args...
     local wrapper="$work/wrapper.sh"
     {
         echo '#!/bin/sh'
-        printf 'exec env -u DISPLAY %q --path %q --resolution 1920x1080' "$GODOT" "$project"
+        # Dummy audio: the demo's tick is mixed and recorded but never reaches the speakers.
+        printf 'exec env -u DISPLAY %q --path %q --resolution 1920x1080 --audio-driver Dummy' "$GODOT" "$project"
         for a in "${extra[@]}"; do printf ' %q' "$a"; done
         printf ' res://demo/godooclip/clip_demo.tscn --'
         for a in "$@"; do printf ' %q' "$a"; done
@@ -47,5 +48,5 @@ done
 log="$work/clip.log"
 run_demo "$log" --load="$load" --save-after=40 --quit
 grep -h 'godooclip demo: save' "$log" || { echo "clip: no save"; exit 1; }
-clip=$(grep -ho -- '-> [^:]*\.ts' "$log" | tail -1 | cut -c4-)
-ffprobe -v error -show_entries stream=codec_name,width,height:format=duration,size -of default=nw=1 "$clip"
+clip=$(grep -ho -- 'saved at .* -> [^:]*\.mp4' "$log" | tail -1 | sed 's/.*-> //')
+ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,duration:format=duration,size -of default=nw=1 "$clip"

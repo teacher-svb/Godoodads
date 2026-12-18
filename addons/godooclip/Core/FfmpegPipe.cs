@@ -43,6 +43,8 @@ public sealed class FfmpegPipe
         _slot = slot ?? throw new ArgumentNullException(nameof(slot));
         _ring = ring ?? throw new ArgumentNullException(nameof(ring));
         _pacer = new FramePacer(fps, maxCatchUp);
+        // The catch-up cap is the clip length in frames; keep that plus a margin of delays.
+        _delays = new float[maxCatchUp + 2 * fps];
     }
 
     /// <summary>True once the process closed its stdout: it exited or crashed.</summary>
@@ -79,7 +81,9 @@ public sealed class FfmpegPipe
 
     // Written by the writer thread, read by others: doubles as long bits for atomic access.
     long _startSecondsBits = BitConverter.DoubleToInt64Bits(double.NaN);
-    long _meanDelayBits;
+    // Content delay per stream frame (frame % length): seconds from the readback request to the tick that
+    // first sent the picture; NaN for repeats, which add no new picture.
+    readonly float[] _delays;
 
     /// <summary>
     /// Clock time (<see cref="ClipClock.Now"/>) of frame 0, NaN before the first frame. Frame k of the stream
@@ -88,10 +92,31 @@ public sealed class FfmpegPipe
     public double StartSeconds => BitConverter.Int64BitsToDouble(Interlocked.Read(ref _startSecondsBits));
 
     /// <summary>
-    /// Mean age of the sent content: from a frame's readback request to the tick that sent it, repeats included.
-    /// Subtract it from a tick's time to get the time the picture showed in the game.
+    /// Mean age of the new pictures in stream frames [<paramref name="fromFrame"/>, <paramref name="toFrame"/>]:
+    /// from a frame's readback request to the tick that first sent it. Repeats are left out (they carry no
+    /// new picture), and so is everything outside the range, so a freeze elsewhere in the session does not
+    /// move it. Subtract it from a tick's time to get the time the picture showed in the game. NaN when the
+    /// range holds no fresh frame or is older than the frames kept (about the clip length).
     /// </summary>
-    public double MeanContentDelay => BitConverter.Int64BitsToDouble(Interlocked.Read(ref _meanDelayBits));
+    public double MeanContentDelay(long fromFrame, long toFrame)
+    {
+        lock (_delays)
+        {
+            long sent = _pacer.Sent;
+            long from = Math.Max(Math.Max(0, fromFrame), sent - _delays.Length);
+            long to = Math.Min(toFrame, sent - 1);
+            double sum = 0;
+            int count = 0;
+            for (long f = from; f <= to; f++)
+            {
+                float d = _delays[f % _delays.Length];
+                if (float.IsNaN(d)) continue;
+                sum += d;
+                count++;
+            }
+            return count == 0 ? double.NaN : sum / count;
+        }
+    }
 
     // (first stream frame after the skip, ticks skipped so far): stream frames and clock ticks part after a skip.
     readonly List<(long Frame, long Skipped)> _skips = new();
@@ -187,7 +212,7 @@ public sealed class FfmpegPipe
     void WriteLoop()
     {
         var clock = new Stopwatch();
-        double start = 0, delaySum = 0;
+        double start = 0;
         CapturedFrame last = null;
         Stream stdin = _process.StandardInput.BaseStream;
         try
@@ -222,20 +247,23 @@ public sealed class FfmpegPipe
                 if (fresh != null) last = fresh;
                 long firstTick = _pacer.Sent + _pacer.Skipped;
                 int written = 0;
+                long frame = _pacer.Sent;
                 while (written < due && !_stopping)
                 {
                     stdin.Write(last.Data, 0, last.Data.Length);
-                    double tick = start + (firstTick + written) / (double)_pacer.Fps;
-                    delaySum += tick - last.CaptureSeconds;
+                    float delay = float.NaN;
+                    if (written == 0 && fresh != null)
+                        delay = (float)(start + firstTick / (double)_pacer.Fps - last.CaptureSeconds);
+                    lock (_delays)
+                        _delays[(frame + written) % _delays.Length] = delay;
                     written++;
                 }
-                _pacer.Record(written, fresh != null);
+                lock (_delays)
+                    _pacer.Record(written, fresh != null);
                 stdin.Flush();
                 Interlocked.Exchange(ref _framesSent, _pacer.Sent);
                 Interlocked.Exchange(ref _repeats, _pacer.Repeats);
                 Interlocked.Exchange(ref _skipped, _pacer.Skipped);
-                if (_pacer.Sent > 0)
-                    Interlocked.Exchange(ref _meanDelayBits, BitConverter.DoubleToInt64Bits(delaySum / _pacer.Sent));
             }
         }
         catch (IOException) { } // the process closed the pipe; the reader sees the end

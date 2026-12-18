@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Godot;
@@ -28,6 +29,15 @@ public partial class ClipRecorder : Node
 
     sealed record StartResult(FfmpegPipe Pipe, ClipEncoder Encoder, string Error);
 
+    /// <summary>
+    /// A save started by <see cref="SaveClip"/> finished: <paramref name="error"/> is Ok, or why it failed
+    /// (ffmpeg's messages go to the error log).
+    /// </summary>
+    [Signal]
+    public delegate void ClipSavedEventHandler(string path, Error error);
+
+    const int SaveTimeoutMs = 30000;
+
     SubViewport _viewport;
     RenderingDevice _rd;
     Rid _rdTexture;
@@ -43,6 +53,12 @@ public partial class ClipRecorder : Node
     // Request times of the readbacks in flight; callbacks arrive in request order.
     readonly System.Collections.Generic.Queue<double> _requestTimes = new();
     TsClipRing _ring;
+
+    AudioEffectCapture _capture;
+    PcmRing _audio;
+    AudioClock _audioClock;
+    AudioPull _pull;
+    Task _saving;
 
     bool _failed;
     bool _stopped;
@@ -82,6 +98,10 @@ public partial class ClipRecorder : Node
     public long Readbacks => _readbacks;
     /// <summary>Readbacks not requested because <see cref="MaxReadbacksInFlight"/> were still pending.</summary>
     public long ReadbacksDropped => _readbacksDropped;
+    /// <summary>True while audio from the Master bus is recorded (<c>godooclip/record_audio</c>).</summary>
+    public bool IsRecordingAudio => _capture != null && !_stopped && !_failed;
+    /// <summary>True while a save started by <see cref="SaveClip"/> runs.</summary>
+    public bool IsSaving => _saving != null; // cleared when ClipSaved is emitted
     /// <summary>Mean main-thread time of one readback request, in milliseconds.</summary>
     public double MeanRequestMs => _readbacks == 0 ? 0 : _requestTicks * 1000.0 / Stopwatch.Frequency / _readbacks;
 
@@ -143,11 +163,15 @@ public partial class ClipRecorder : Node
         });
         AddChild(_viewport, false, InternalMode.Front);
         _onData = Callable.From<byte[]>(OnData);
+
+        if (ProjectSettings.GetSetting(ClipSettings.RecordAudioKey, ClipSettings.DefaultRecordAudio).AsBool())
+            StartAudio();
     }
 
     public override void _Process(double delta)
     {
         if (_failed || _stopped || _viewport == null) return;
+        PullAudio();
 
         if (_pipe == null)
         {
@@ -204,23 +228,145 @@ public partial class ClipRecorder : Node
     public override void _ExitTree() => Stop();
 
     /// <summary>
-    /// Writes the buffered clip to <paramref name="path"/> as a video-only MPEG-TS file (res://, user:// or
-    /// absolute; folders are created). Returns <see cref="Error.Unavailable"/> while nothing is buffered.
+    /// Starts saving the buffered clip to <paramref name="path"/> (res://, user:// or absolute; folders are
+    /// created) and returns at once: <c>.mp4</c> gets the video and the Master bus audio, <c>.ts</c> the video
+    /// only. <see cref="ClipSaved"/> follows on the main thread when the file is written.
+    /// Returns <see cref="Error.Busy"/> while another save runs, <see cref="Error.Unavailable"/> while
+    /// nothing is buffered and <see cref="Error.InvalidParameter"/> for any other extension; then no signal
+    /// follows.
     /// </summary>
     public Error SaveClip(string path)
     {
-        var data = _ring?.Snapshot() ?? Array.Empty<byte>();
-        if (data.Length == 0) return Error.Unavailable;
-        string dir = path.GetBaseDir();
+        if (IsSaving) return Error.Busy;
+        if (_ring == null || _ring.GopCount == 0) return Error.Unavailable;
+        string target = ProjectSettings.GlobalizePath(path);
+        string dir = target.GetBaseDir();
         if (!string.IsNullOrEmpty(dir))
         {
             var mk = DirAccess.MakeDirRecursiveAbsolute(dir);
             if (mk != Error.Ok && mk != Error.AlreadyExists) return mk;
         }
-        using var file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Write);
-        if (file == null) return Godot.FileAccess.GetOpenError();
-        file.StoreBuffer(data);
-        return file.GetError();
+        bool mp4 = target.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase);
+        if (!mp4 && !target.EndsWith(".ts", StringComparison.OrdinalIgnoreCase)) return Error.InvalidParameter;
+        var job = new SaveJob(target, mp4, _ffmpegPath, _ring, _pipe, Fps, _audio, _audioClock);
+        _saving = Task.Run(() =>
+        {
+            Error error;
+            string log;
+            try
+            {
+                error = job.Run(out log);
+            }
+            catch (Exception e)
+            {
+                error = Error.Failed;
+                log = e.Message;
+            }
+            Callable.From(() => FinishSave(path, error, log)).CallDeferred();
+        });
+        return Error.Ok;
+    }
+
+    void FinishSave(string path, Error error, string log)
+    {
+        // Cleared before the signal, so a ClipSaved handler can start the next save at once.
+        _saving = null;
+        if (error != Error.Ok)
+            GD.PushError($"godooclip: saving '{path}' failed ({error}). {log}");
+        if (IsInstanceValid(this))
+            EmitSignal(SignalName.ClipSaved, path, (int)error);
+    }
+
+    /// <summary>
+    /// One save, on a background task. It reads the rings and the pipe's timing one after another, not as an
+    /// atomic snapshot; the values it combines change by at most a frame in between.
+    /// </summary>
+    sealed record SaveJob(string Target, bool Mp4, string Ffmpeg, TsClipRing Ring, FfmpegPipe Pipe, int Fps,
+        PcmRing Audio, AudioClock AudioClock)
+    {
+        public Error Run(out string log)
+        {
+            log = "";
+            var video = Ring.Snapshot(out long startPts);
+            if (video.Length == 0) return Error.Unavailable;
+            if (!Mp4)
+            {
+                File.WriteAllBytes(Target, video);
+                return Error.Ok;
+            }
+            string temp = Path.Combine(Path.GetTempPath(), $"godooclip-{Guid.NewGuid():N}.ts");
+            try
+            {
+                File.WriteAllBytes(temp, video);
+                byte[] pcm = Array.Empty<byte>();
+                List<string> args;
+                double start = double.NaN;
+                if (Audio != null && AudioClock.HasAnchors && Pipe != null && !double.IsNaN(Pipe.StartSeconds))
+                {
+                    long first = ClipClock.FrameOfPts(Ring.FirstPts, startPts, Fps);
+                    double delay = Pipe.MeanContentDelay(first, long.MaxValue);
+                    if (double.IsNaN(delay)) delay = 0;
+                    start = ClipClock.ShownAt(Pipe.StartSeconds, Pipe.TickOfFrame(first), Fps, delay);
+                }
+                if (!double.IsNaN(start))
+                {
+                    long from = AudioClock.IndexAt(start);
+                    long count = Math.Max(0, Audio.TotalFrames - from);
+                    var samples = Audio.Read(from, (int)Math.Min(count, int.MaxValue / 2));
+                    pcm = System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
+                    args = FfmpegArgs.BuildMux(temp, Audio.SampleRate, Target);
+                }
+                else
+                {
+                    args = FfmpegArgs.BuildRemux(temp, Target);
+                }
+                int code = FfmpegRun.Run(Ffmpeg, args, pcm, SaveTimeoutMs, out log);
+                return code == 0 ? Error.Ok : Error.Failed;
+            }
+            finally
+            {
+                try { File.Delete(temp); } catch (Exception) { }
+            }
+        }
+    }
+
+    // Audio: an AudioEffectCapture on the Master bus, pulled every frame into a PcmRing.
+    void StartAudio()
+    {
+        int rate = (int)AudioServer.GetMixRate();
+        if (rate <= 0) return;
+        _capture = new AudioEffectCapture { BufferLength = 0.5f };
+        AudioServer.AddBusEffect(0, _capture);
+        _audio = new PcmRing(rate, ClipSeconds + 2);
+        _audioClock = new AudioClock(rate);
+        var capture = _capture;
+        _pull = new AudioPull(capture.GetFramesAvailable, capture.GetBuffer, capture.GetDiscardedFrames);
+    }
+
+    void PullAudio()
+    {
+        if (_capture == null) return;
+        // Buffered frames first, then the frames the effect discarded while full (a long freeze) as silence:
+        // the mixer's order, so the index follows its count and every frame keeps its time.
+        _pull.Drain(_audio);
+        // The newest frame pulled was mixed at the last mix. Anchors are mix time: the sound reaches the
+        // speakers AudioServer.GetOutputLatency() later, which clp-m1-sync-check measures against the video.
+        _audioClock.AddAnchor(_audio.TotalFrames, ClipClock.Now - AudioServer.GetTimeSinceLastMix());
+    }
+
+    void StopAudio()
+    {
+        if (_capture == null) return;
+        // By reference: the game may have added or removed effects on the bus since.
+        for (int i = AudioServer.GetBusEffectCount(0) - 1; i >= 0; i--)
+        {
+            if (AudioServer.GetBusEffect(0, i) == _capture)
+            {
+                AudioServer.RemoveBusEffect(0, i);
+                break;
+            }
+        }
+        _capture = null;
     }
 
     void TryBeginStart()
@@ -292,6 +438,11 @@ public partial class ClipRecorder : Node
         if (_stopped) return;
         _stopped = true;
         SetProcess(false);
+        StopAudio();
+        // A save in progress finishes (the rings stay); give it time before the game quits. This also runs
+        // from Fail on the main thread: if ffmpeg dies during a save, the game waits for the save (normally
+        // under 1 s, at most the save timeout).
+        _saving?.Wait(SaveTimeoutMs + 2000);
         if (_starting != null)
         {
             if (_starting.Wait(10000)) _pipe ??= _starting.Result.Pipe;
