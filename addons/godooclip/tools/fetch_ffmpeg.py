@@ -98,26 +98,40 @@ def extract(archive, binary, dest):
 
 
 def fetch(platform, dest, keep_archive=None):
+    """Installs one platform. The files are unpacked into a temporary folder next to the final one and
+    swapped in only when all of them are written, so a failure or Ctrl-C leaves the previous install
+    (or none), never a mix."""
     name, expected, binary = BUILDS[platform]
     folder = os.path.join(dest, platform)
-    os.makedirs(folder, exist_ok=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        archive = keep_archive or os.path.join(tmp, name)
-        if not os.path.exists(archive):
-            print(f"{platform}: downloading {name}")
-            download(DOWNLOAD.format(tag=RELEASE_TAG, name=name), archive)
-        actual = sha256_of(archive)
-        if actual != expected:
-            raise SystemExit(f"{platform}: checksum mismatch for {name}: expected {expected}, got {actual}. "
-                             "Nothing was installed.")
-        missing = extract(archive, binary, folder)
-        if missing:
-            raise SystemExit(f"{platform}: {name} lacks {', '.join(missing)}.")
-    if platform == "linux64" and os.name != "nt":
-        os.chmod(os.path.join(folder, binary), 0o755)
-    with open(os.path.join(folder, "NOTICE.txt"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(NOTICE.format(binary=binary, version=VERSION, tag=RELEASE_TAG,
-                              ffmpeg_commit=FFMPEG_COMMIT, scripts_commit=BUILD_SCRIPTS_COMMIT))
+    staging = os.path.join(dest, f".{platform}.partial")
+    shutil.rmtree(staging, ignore_errors=True)
+    try:
+        os.makedirs(staging)
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = keep_archive or os.path.join(tmp, name)
+            if not os.path.exists(archive):
+                print(f"{platform}: downloading {name}")
+                download(DOWNLOAD.format(tag=RELEASE_TAG, name=name), archive)
+            actual = sha256_of(archive)
+            if actual != expected:
+                raise SystemExit(f"{platform}: checksum mismatch for {name}: expected {expected}, got {actual}. "
+                                 "Nothing was installed.")
+            missing = extract(archive, binary, staging)
+            if missing:
+                raise SystemExit(f"{platform}: {name} lacks {', '.join(missing)}. Nothing was installed.")
+        if platform == "linux64" and os.name != "nt":
+            os.chmod(os.path.join(staging, binary), 0o755)
+        with open(os.path.join(staging, "NOTICE.txt"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(NOTICE.format(binary=binary, version=VERSION, tag=RELEASE_TAG,
+                                  ffmpeg_commit=FFMPEG_COMMIT, scripts_commit=BUILD_SCRIPTS_COMMIT))
+        old = os.path.join(dest, f".{platform}.old")
+        shutil.rmtree(old, ignore_errors=True)
+        if os.path.exists(folder):
+            os.rename(folder, old)
+        os.rename(staging, folder)
+        shutil.rmtree(old, ignore_errors=True)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     print(f"{platform}: {os.path.join(folder, binary)} ({os.path.getsize(os.path.join(folder, binary)) / 1e6:.1f} MB)")
 
 

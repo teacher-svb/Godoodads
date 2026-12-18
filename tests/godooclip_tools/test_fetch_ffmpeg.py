@@ -87,15 +87,44 @@ class FetchTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             fetch_ffmpeg.main(["linux64", "--dest", dest, "--archive", archive])
         self.assertIn("checksum mismatch", str(raised.exception))
-        self.assertEqual(os.listdir(os.path.join(dest, "linux64")), [])
+        self.assertEqual(sorted(os.listdir(dest)), [".gdignore", ".gitignore"])
 
     def test_an_archive_without_the_licence_is_refused(self):
         archive = os.path.join(self.dir, "linux.tar.xz")
         make_tar(archive, {"bin/ffmpeg": b"elf"})
         self.pin("linux64", archive, "ffmpeg")
+        dest = os.path.join(self.dir, "out")
         with self.assertRaises(SystemExit) as raised:
-            fetch_ffmpeg.main(["linux64", "--dest", os.path.join(self.dir, "out"), "--archive", archive])
+            fetch_ffmpeg.main(["linux64", "--dest", dest, "--archive", archive])
         self.assertIn("LICENSE.txt", str(raised.exception))
+        self.assertEqual(sorted(os.listdir(dest)), [".gdignore", ".gitignore"])
+
+    def test_a_failed_refetch_keeps_the_previous_install(self):
+        good = os.path.join(self.dir, "good.tar.xz")
+        make_tar(good, {"bin/ffmpeg": b"old", "LICENSE.txt": b"LGPL"})
+        self.pin("linux64", good, "ffmpeg")
+        dest = os.path.join(self.dir, "out")
+        fetch_ffmpeg.main(["linux64", "--dest", dest, "--archive", good])
+        broken = os.path.join(self.dir, "broken.tar.xz")
+        make_tar(broken, {"bin/ffmpeg": b"new"})
+        self.pin("linux64", broken, "ffmpeg")
+        with self.assertRaises(SystemExit):
+            fetch_ffmpeg.main(["linux64", "--dest", dest, "--archive", broken])
+        with open(os.path.join(dest, "linux64", "ffmpeg"), "rb") as f:
+            self.assertEqual(f.read(), b"old")
+        self.assertEqual(sorted(os.listdir(os.path.join(dest, "linux64"))), ["LICENSE.txt", "NOTICE.txt", "ffmpeg"])
+        self.assertEqual(sorted(os.listdir(dest)), [".gdignore", ".gitignore", "linux64"])
+
+    def test_a_refetch_replaces_the_previous_install(self):
+        dest = os.path.join(self.dir, "out")
+        for data in (b"old", b"new"):
+            archive = os.path.join(self.dir, data.decode() + ".tar.xz")
+            make_tar(archive, {"bin/ffmpeg": data, "LICENSE.txt": b"LGPL"})
+            self.pin("linux64", archive, "ffmpeg")
+            fetch_ffmpeg.main(["linux64", "--dest", dest, "--archive", archive])
+        with open(os.path.join(dest, "linux64", "ffmpeg"), "rb") as f:
+            self.assertEqual(f.read(), b"new")
+        self.assertEqual(sorted(os.listdir(dest)), [".gdignore", ".gitignore", "linux64"])
 
 
 if __name__ == "__main__":

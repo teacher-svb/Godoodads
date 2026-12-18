@@ -20,7 +20,8 @@ namespace Godoodads.Clip;
 /// ffmpeg's stdin (the newest frame, or the last one again), so video time follows real time, and keeps
 /// ffmpeg's MPEG-TS output in a <see cref="TsClipRing"/>. The encoder probe and the ffmpeg start run on a
 /// background task, so the game never waits for them. Under the Compatibility renderer there is no
-/// RenderingDevice and the recorder turns itself off with one warning.
+/// RenderingDevice and the recorder turns itself off with one warning. In an exported build without the
+/// feature tag <c>godooclip/feature_tag</c> (a release export) it starts nothing.
 /// </remarks>
 [GlobalClass]
 public partial class ClipRecorder : Node
@@ -112,6 +113,14 @@ public partial class ClipRecorder : Node
     public override void _Ready()
     {
         ProcessMode = ProcessModeEnum.Always;
+        // An exported build without the feature tag (a release export) records nothing, however the
+        // recorder was added: the autoload or a node in a scene (brief godooclip §4.5).
+        string tag = ProjectSettings.GetSetting(ClipSettings.FeatureTagKey, ClipSettings.DefaultFeatureTag).AsString();
+        if (!ExportChoice.MayRecord(OS.HasFeature("editor"), tag, OS.HasFeature))
+        {
+            SetProcess(false);
+            return;
+        }
         _rd = RenderingServer.GetRenderingDevice();
         if (_rd == null)
         {

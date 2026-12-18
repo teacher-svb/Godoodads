@@ -6,7 +6,7 @@ assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T16:30:00.000Z"
-modified: "2026-12-18T22:18:35.000Z"
+modified: "2026-12-18T22:26:56.000Z"
 completedAt: null
 labels: ["v1.0.0", "m3", "editor", "distribution"]
 order: "c6"
@@ -51,7 +51,7 @@ order: "c6"
 - **openh264, its first run:** a nested-kwin demo report with the fetched Linux build first on PATH. `clip.mp4`: h264 Constrained Baseline (no x264 SEI; the system ffmpeg has no openh264), 742 kbit/s, 11.85 s, plus aac.
 
 **Surprises:**
-- **Binary size:** about 140 MB per platform, so every playtest build grows by that. Idea card `clp-idea-small-ffmpeg`.
+- **Binary size:** about 140 MB per platform, so every playtest build grows by that. Idea card `clp-idea-small-ffmpeg`, now the M3 card `clp-m3-minimal-ffmpeg`.
 - **Export errors:** `AddMessage` errors are shown in the export log, but they don't stop the export.
 
 **Real export (acceptance), with Godot 4.8 and its templates** (board: 4.8 is fine; 4.7.2 templates are not installed):
@@ -72,3 +72,20 @@ order: "c6"
 - An export with 4.7.2.
 - Windows: the export and running `ffmpeg.exe` (SmartScreen).
 - The script tests don't run in CI.
+
+## Review (stern-reviewer, 2026-12-18, on commit 1ac29c6)
+**Verdict: changes requested.** Two major findings and two minor ones:
+1. **Major, gate only in the autoload:** a `ClipRecorder` node placed in a scene (it is a GlobalClass) recorded in a release export whenever ffmpeg was on the player's PATH.
+   - **Fixed:** `ClipRecorder._Ready` checks `ExportChoice.MayRecord` first, so every way of starting a recorder goes through the gate. The autoload keeps its own check, so `IsRecording` stays false.
+   - Not run in an export: the 4.8 export run covered the autoload path. The new check is the same one, unit-tested in Core.
+2. **Major, third-party licences:**
+   - The BtbN build links about 60 libraries in statically, and the archive carries only FFmpeg's `LICENSE.txt`, which I checked.
+   - Their BSD, MIT and Apache notices and the GPL v3 text that LGPL v3 builds on are missing from playtest builds.
+   - **Board decision:** our own minimal build, card `clp-m3-minimal-ffmpeg` (todo, M3). Until it is done, playtest exports from this card lack those notices.
+3. **Minor, `.pyc` files committed:** the two `__pycache__` files are removed from the index, and `.gitignore` now has `__pycache__/` and `*.pyc`.
+4. **Minor, partial installs:**
+   - **Fixed:** the script unpacks into `.<platform>.partial` and swaps it in once the binary, licence and notice are all written. A failure leaves the previous install or none.
+   - Tests: refusal leaves nothing behind; a failed re-fetch keeps the old install; a re-fetch replaces it.
+   - A real re-fetch of linux64 over the existing install worked.
+
+After the fixes: Core **744**, gdUnit4 `~Clip` **11**, script tests **6**, build without warnings.
