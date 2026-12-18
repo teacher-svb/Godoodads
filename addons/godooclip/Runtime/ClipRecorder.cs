@@ -70,6 +70,10 @@ public partial class ClipRecorder : Node
     public long FramesRepeated => _pipe?.FramesRepeated ?? 0;
     /// <summary>Frames dropped after a stall longer than the clip (the pacer's catch-up cap).</summary>
     public long FramesSkipped => _pipe?.FramesSkipped ?? 0;
+    /// <summary>CPU seconds ffmpeg has used so far (all cores; for measurements).</summary>
+    public double FfmpegCpuSeconds => _pipe?.ProcessorTime.TotalSeconds ?? 0;
+    /// <summary>ffmpeg's peak resident memory in bytes (for measurements).</summary>
+    public long FfmpegPeakMemoryBytes => _pipe?.PeakMemoryBytes ?? 0;
     /// <summary>Captured frames that a newer one replaced before the writer sent them.</summary>
     public long FramesReplaced => _slot?.Replaced ?? 0;
     /// <summary>Readbacks requested.</summary>
@@ -87,6 +91,14 @@ public partial class ClipRecorder : Node
         {
             GD.PushWarning("godooclip: ClipRecorder needs the Forward+ or Mobile renderer; " +
                 "it does not record under Compatibility.");
+            SetProcess(false);
+            return;
+        }
+        if (!RenderingServer.IsOnRenderThread())
+        {
+            // thread_model Separate (experimental in Godot): the texture calls work only on the render thread.
+            GD.PushWarning("godooclip: ClipRecorder does not support the separate rendering thread " +
+                "(rendering/driver/threads/thread_model); it does not record.");
             SetProcess(false);
             return;
         }

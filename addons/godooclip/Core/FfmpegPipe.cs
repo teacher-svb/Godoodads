@@ -52,6 +52,31 @@ public sealed class FfmpegPipe
     public long FramesRepeated => Interlocked.Read(ref _repeats);
     public long FramesSkipped => Interlocked.Read(ref _skipped);
 
+    /// <summary>CPU time the process has used so far (all cores), or zero when it is not running.</summary>
+    public TimeSpan ProcessorTime
+    {
+        get
+        {
+            try { return _process != null && !_stopped ? _process.TotalProcessorTime : TimeSpan.Zero; }
+            catch (Exception) { return TimeSpan.Zero; }
+        }
+    }
+
+    /// <summary>The process's peak resident memory in bytes, or zero when it is not running.</summary>
+    public long PeakMemoryBytes
+    {
+        get
+        {
+            try
+            {
+                if (_process == null || _stopped) return 0;
+                _process.Refresh();
+                return _process.PeakWorkingSet64;
+            }
+            catch (Exception) { return 0; }
+        }
+    }
+
     /// <summary>The last stderr lines; complete once <see cref="Stop"/> has returned.</summary>
     public string StderrTail
     {

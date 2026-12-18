@@ -123,6 +123,8 @@ public class ClipFfmpegArgsTests
         AssertPair(args, "-c:v", "libx264");
         AssertPair(args, "-g", "30");
         AssertPair(args, "-sc_threshold", "0");
+        AssertPair(args, "-crf", "28");
+        AssertPair(args, "-preset", "superfast");
         AssertPair(args, "-f", "mpegts");
         Assert.Equal("pipe:1", args[^1]);
         Assert.Contains("-an", args);
@@ -133,6 +135,7 @@ public class ClipFfmpegArgsTests
     {
         var args = FfmpegArgs.Build(ClipEncoder.OpenH264, 640, 360, 25, "rgba");
         AssertPair(args, "-c:v", "libopenh264");
+        AssertPair(args, "-b:v", "1M");
         AssertPair(args, "-g", "25");
         Assert.DoesNotContain("libx264", args);
     }
@@ -184,6 +187,14 @@ public class ClipFfmpegArgsTests
         Assert.False(PixelFormats.TryGet(RenderingDevice.DataFormat.R16G16B16A16Sfloat, out _, out _));
         Assert.False(PixelFormats.TryGet(RenderingDevice.DataFormat.A2B10G10R10UnormPack32, out _, out _));
         Assert.False(PixelFormats.TryGet(RenderingDevice.DataFormat.R8Unorm, out _, out _));
+    }
+
+    [Fact]
+    public void DefaultsAreTwentyFpsAt854x480()
+    {
+        Assert.Equal(20, ClipSettings.DefaultFps);
+        Assert.Equal(new Vector2I(854, 480), ClipSettings.DefaultClipSize);
+        Assert.Equal(ClipSettings.DefaultClipSize, ClipSettings.SanitizeSize(ClipSettings.DefaultClipSize));
     }
 
     [Fact]

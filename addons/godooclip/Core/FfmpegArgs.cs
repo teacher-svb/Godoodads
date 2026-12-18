@@ -53,15 +53,18 @@ public static class FfmpegArgs
         };
         if (encoder == ClipEncoder.OpenH264)
         {
-            // Bitrate mode; the quality settings are checked with a real build in M3.
-            args.AddRange(new[] { "-c:v", "libopenh264", "-b:v", "4M" });
+            // Bitrate mode: the clip size is bitrate × length (1 Mbit/s ≈ 3.75 MB per 30 s); the quality at
+            // this rate is checked with a real build in M3.
+            args.AddRange(new[] { "-c:v", "libopenh264", "-b:v", "1M" });
         }
         else
         {
             // zerolatency: no lookahead and no B-frames, so frames leave the encoder at once and a
-            // save holds the last second. sc_threshold 0: no extra keyframes at scene cuts.
-            args.AddRange(new[] { "-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency",
-                "-sc_threshold", "0" });
+            // save holds the last second. sc_threshold 0: no extra keyframes at scene cuts. CRF 28 (default
+            // 23) halves the size; small HUD text stays readable. superfast: 38% smaller than ultrafast for
+            // ~13% more ffmpeg CPU in the demo (clp-m0-clip-size).
+            args.AddRange(new[] { "-c:v", "libx264", "-preset", "superfast", "-tune", "zerolatency",
+                "-crf", "28", "-sc_threshold", "0" });
         }
         string gop = fps.ToString(System.Globalization.CultureInfo.InvariantCulture);
         args.AddRange(new[]
