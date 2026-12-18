@@ -108,37 +108,66 @@ public class ClipPcmRingTests
 
 public class ClipAudioClockTests
 {
-    [Fact]
-    public void MedianOfAnchorsIgnoresMixJitter()
+    // Anchors every pull (~1/60 s) for the given seconds: the mixer runs at rate·ratio, anchors jitter by up
+    // to a mix chunk and one in 50 is far off (a hitch between the pull and the clock read).
+    static AudioClock Feed(int rate, double ratio, double seconds, double offset, int seed = 1)
     {
-        var clock = new AudioClock(48000, window: 5);
-        // True offset 100 s; anchors jitter by a mix chunk, one outlier.
+        var clock = new AudioClock(rate);
+        var random = new Random(seed);
+        for (double t = 0; t < seconds; t += 1.0 / 60)
+        {
+            long index = (long)(t * rate * ratio);
+            double jitter = random.NextDouble() * 0.012 - 0.006;
+            if (random.Next(50) == 0) jitter += 0.2;
+            clock.AddAnchor(index, offset + t + jitter);
+        }
+        return clock;
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(0.997)] // the Dummy driver mixes about 0.3 % slow
+    [InlineData(1.0005)]
+    public void FitFollowsTheMixerRateOverTheClip(double ratio)
+    {
+        var clock = Feed(48000, ratio, 30, 100);
+        // Frame i is mixed at 100 + i / (48000 · ratio): within 5 ms over the whole clip.
+        foreach (double t in new[] { 1.0, 10, 20, 29.5 })
+        {
+            long i = (long)(t * 48000 * ratio);
+            Assert.InRange(clock.TimeOf(i) - (100 + t), -0.005, 0.005);
+            Assert.InRange(clock.IndexAt(100 + t) - i, -240, 240);
+        }
+        Assert.InRange(clock.RateRatio - ratio, -1e-4, 1e-4);
+    }
+
+    [Fact]
+    public void FewAnchorsUseTheMedianAtTheNominalRate()
+    {
+        var clock = new AudioClock(48000);
         double[] jitter = { 0.002, -0.004, 0.001, 0.300, -0.001 };
         for (int i = 0; i < jitter.Length; i++)
-        {
-            long index = 48000L * (i + 1);
-            clock.AddAnchor(index, 100 + index / 48000.0 + jitter[i]);
-        }
-        Assert.Equal(100.001, clock.Offset, 9);
-        Assert.Equal(48000 * 2 + 48, clock.IndexAt(102.002));
+            clock.AddAnchor(4800L * i, 100 + i * 0.1 + jitter[i]); // all in the open bucket
         Assert.Equal(100.001 + 1.5, clock.TimeOf(72000), 9);
+        Assert.Equal(48000 * 2 + 48, clock.IndexAt(102.002));
+        Assert.Equal(1.0, clock.RateRatio, 9);
     }
 
     [Fact]
-    public void OnlyRecentAnchorsCount()
+    public void OnlyTheWindowCounts()
     {
-        var clock = new AudioClock(1000, window: 3);
-        for (int i = 0; i < 3; i++) clock.AddAnchor(i * 1000, 10 + i);
-        for (int i = 3; i < 6; i++) clock.AddAnchor(i * 1000, 10.5 + i); // the audio clock slipped 0.5 s
-        Assert.Equal(10.5, clock.Offset, 9);
+        var clock = new AudioClock(1000, windowSeconds: 4);
+        for (int i = 0; i < 40; i++) clock.AddAnchor(i * 100, 10 + i * 0.1);       // 4 s on time
+        for (int i = 40; i < 120; i++) clock.AddAnchor(i * 100, 10.5 + i * 0.1);   // then the clock slipped 0.5 s
+        Assert.Equal(10.5 + 11, clock.TimeOf(11000), 3);
     }
 
     [Fact]
-    public void NoAnchorsNoOffset()
+    public void NoAnchorsNoTime()
     {
         var clock = new AudioClock(48000);
         Assert.False(clock.HasAnchors);
-        Assert.Throws<InvalidOperationException>(() => clock.Offset);
+        Assert.Throws<InvalidOperationException>(() => clock.TimeOf(0));
     }
 
     [Fact]

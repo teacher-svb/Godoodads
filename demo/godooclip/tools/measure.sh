@@ -17,22 +17,8 @@ project=$(cd "$(dirname "$0")/../../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-run_demo() { # log, user args...
-    local log=$1; shift
-    local wrapper="$work/wrapper.sh"
-    {
-        echo '#!/bin/sh'
-        # Dummy audio: the demo's tick is mixed and recorded but never reaches the speakers.
-        printf 'exec env -u DISPLAY %q --path %q --resolution 1920x1080 --audio-driver Dummy' "$GODOT" "$project"
-        for a in "${extra[@]}"; do printf ' %q' "$a"; done
-        printf ' res://demo/godooclip/clip_demo.tscn --'
-        for a in "$@"; do printf ' %q' "$a"; done
-        printf ' > %q 2>&1\n' "$log"
-    } > "$wrapper"
-    chmod +x "$wrapper"
-    XDG_CONFIG_HOME="$(mktemp -d -p "$work")" timeout 180 dbus-run-session -- \
-        kwin_wayland --virtual --width 1920 --height 1080 --exit-with-session "$wrapper" >/dev/null 2>&1 || true
-}
+# shellcheck source=nested_run.sh
+source "$(dirname "$0")/nested_run.sh"
 
 for i in $(seq "$runs"); do
     for mode in off on; do

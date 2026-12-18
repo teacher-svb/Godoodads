@@ -1,13 +1,13 @@
 ---
 id: "clp-m1-audio-runtime-2026-12-18"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T17:10:00.000Z"
-modified: "2026-12-18T19:15:00.000Z"
-completedAt: null
+modified: "2026-12-18T19:30:00.000Z"
+completedAt: "2026-12-18T19:30:00.000Z"
 labels: ["v1.0.0", "m1", "runtime"]
 order: "c2b"
 ---
@@ -72,3 +72,5 @@ Verdict: changes requested, two major findings, both fixed. The reviewer confirm
   - Whether Godot re-creates the capture effect when the game changes Master's effects is unverified; added to `clp-m1-sync-check`.
 
 After the fixes: Core **708 passed**, gdUnit4 `~Clip` 1 passed, build without warnings. Demo 12 s (Dummy audio): h264 11.85 s + aac 11.84 s, 12 ticks.
+
+- Board approved on 2026-12-18 (clip played with sound).

@@ -52,6 +52,7 @@ public partial class ClipRecorder : Node
     FrameSlot<CapturedFrame> _slot;
     // Request times of the readbacks in flight; callbacks arrive in request order.
     readonly System.Collections.Generic.Queue<double> _requestTimes = new();
+    double _lastProcess = double.NaN;
     TsClipRing _ring;
 
     AudioEffectCapture _capture;
@@ -171,6 +172,11 @@ public partial class ClipRecorder : Node
     public override void _Process(double delta)
     {
         if (_failed || _stopped || _viewport == null) return;
+        // The copy SubViewport renders before the root viewport, so it holds the picture the previous
+        // frame's processing produced: that frame's time is the picture's time.
+        double previousProcess = _lastProcess;
+        _lastProcess = ClipClock.Now;
+        if (double.IsNaN(previousProcess)) previousProcess = _lastProcess;
         PullAudio();
 
         if (_pipe == null)
@@ -213,7 +219,7 @@ public partial class ClipRecorder : Node
             return;
         }
         long start = Stopwatch.GetTimestamp();
-        _requestTimes.Enqueue(ClipClock.Now);
+        _requestTimes.Enqueue(previousProcess);
         var err = _rd.TextureGetDataAsync(_rdTexture, 0, _onData);
         _requestTicks += Stopwatch.GetTimestamp() - start;
         if (err != Error.Ok)
@@ -338,7 +344,7 @@ public partial class ClipRecorder : Node
         _capture = new AudioEffectCapture { BufferLength = 0.5f };
         AudioServer.AddBusEffect(0, _capture);
         _audio = new PcmRing(rate, ClipSeconds + 2);
-        _audioClock = new AudioClock(rate);
+        _audioClock = new AudioClock(rate, ClipSeconds + 2); // the fit spans the whole clip
         var capture = _capture;
         _pull = new AudioPull(capture.GetFramesAvailable, capture.GetBuffer, capture.GetDiscardedFrames);
     }
@@ -349,9 +355,15 @@ public partial class ClipRecorder : Node
         // Buffered frames first, then the frames the effect discarded while full (a long freeze) as silence:
         // the mixer's order, so the index follows its count and every frame keeps its time.
         _pull.Drain(_audio);
-        // The newest frame pulled was mixed at the last mix. Anchors are mix time: the sound reaches the
-        // speakers AudioServer.GetOutputLatency() later, which clp-m1-sync-check measures against the video.
-        _audioClock.AddAnchor(_audio.TotalFrames, ClipClock.Now - AudioServer.GetTimeSinceLastMix());
+        // Anchors are the time a frame is heard, as the video's are the time a picture is shown
+        // (clp-m1-sync-check measured both). A mix renders a whole chunk at once, and a sound started before
+        // it begins at the chunk's start, so the chunk's first frame (one chunk = time since + time to next
+        // mix) is anchored at the mix time plus the driver's output latency.
+        double since = AudioServer.GetTimeSinceLastMix();
+        double chunk = since + AudioServer.GetTimeToNextMix();
+        long chunkFrames = (long)Math.Round(chunk * _audioClock.SampleRate);
+        if (_audio.TotalFrames >= chunkFrames)
+            _audioClock.AddAnchor(_audio.TotalFrames - chunkFrames, ClipClock.Now - since + AudioServer.GetOutputLatency());
     }
 
     void StopAudio()

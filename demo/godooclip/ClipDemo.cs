@@ -28,6 +28,14 @@ public partial class ClipDemo : Node3D
     ulong _startUsec;
     AudioStreamPlayer _tick;
     long _lastTickSecond = -1;
+
+    // --sync-test: a white flash and a 1 kHz beep start in the same frame every SyncPeriod seconds.
+    const double SyncPeriod = 1.5, SyncLength = 0.1;
+    bool _syncTest;
+    long _lastSyncEvent = -1;
+    ColorRect _flash;
+    AudioStreamPlayer _beep;
+    double _busChurnAt = -1;
     ulong _lastFrameUsec;
     double _saveAfter = -1;
     bool _quitAfterSave;
@@ -52,6 +60,11 @@ public partial class ClipDemo : Node3D
         foreach (var arg in OS.GetCmdlineUserArgs())
         {
             if (arg.StartsWith("--max-fps=")) Engine.MaxFps = arg["--max-fps=".Length..].ToInt();
+            else if (arg == "--sync-test") StartSyncTest();
+            else if (arg == "--quiet-output")
+                // The capture effect runs before the bus volume: recorded at full level, silent speakers.
+                AudioServer.SetBusVolumeDb(0, -80);
+            else if (arg.StartsWith("--bus-churn=")) _busChurnAt = arg["--bus-churn=".Length..].ToFloat();
             else if (arg.StartsWith("--save-after=")) _saveAfter = arg["--save-after=".Length..].ToFloat();
             else if (arg == "--quit") _quitAfterSave = true;
             else if (arg.StartsWith("--load=")) AddLoad(arg["--load=".Length..].ToInt());
@@ -98,7 +111,17 @@ public partial class ClipDemo : Node3D
         double frameMs = (nowUsec - _lastFrameUsec) / 1000.0;
         _lastFrameUsec = nowUsec;
         TimerLabel.Text = seconds.ToString("0.00");
-        if ((long)seconds != _lastTickSecond)
+        if (_syncTest)
+            SyncTest(seconds);
+        if (_busChurnAt >= 0 && seconds >= _busChurnAt)
+        {
+            // The game adds and removes an effect on Master: the recorder's capture must keep its timing.
+            _busChurnAt = -1;
+            AudioServer.AddBusEffect(0, new AudioEffectAmplify());
+            AudioServer.RemoveBusEffect(0, AudioServer.GetBusEffectCount(0) - 1);
+            GD.Print($"godooclip demo: bus churn at {seconds:0.00} s");
+        }
+        if (!_syncTest && (long)seconds != _lastTickSecond)
         {
             _lastTickSecond = (long)seconds;
             _tick.Play();
@@ -200,6 +223,47 @@ public partial class ClipDemo : Node3D
         double seconds = (Time.GetTicksUsec() - _startUsec) / 1e6;
         GD.Print($"godooclip demo: saved at {seconds:0.00} s -> {ProjectSettings.GlobalizePath(path)}: {error}");
         if (_quitAfterSave) GetTree().Quit();
+    }
+
+    void StartSyncTest()
+    {
+        _syncTest = true;
+        var layer = new CanvasLayer { Layer = 10 };
+        AddChild(layer);
+        _flash = new ColorRect { Color = Colors.White, Visible = false };
+        _flash.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        layer.AddChild(_flash);
+        _beep = new AudioStreamPlayer { Stream = MakeTone(1000, SyncLength) };
+        AddChild(_beep);
+    }
+
+    // Event k starts at 1 s + k · SyncPeriod: the flash shows from this frame on and the beep is started in
+    // the same frame, as a game would with a hit effect and its sound.
+    void SyncTest(double seconds)
+    {
+        long k = (long)Math.Floor((seconds - 1) / SyncPeriod);
+        if (k >= 0 && k != _lastSyncEvent)
+        {
+            _lastSyncEvent = k;
+            _flash.Visible = true;
+            _beep.Play();
+        }
+        if (k >= 0 && seconds - 1 - k * SyncPeriod >= SyncLength)
+            _flash.Visible = false;
+    }
+
+    static AudioStreamWav MakeTone(double hz, double length)
+    {
+        const int rate = 44100;
+        int n = (int)(rate * length);
+        var data = new byte[n * 2];
+        for (int i = 0; i < n; i++)
+        {
+            short v = (short)(Math.Sin(2 * Math.PI * hz * i / rate) * 0.5 * short.MaxValue);
+            data[2 * i] = (byte)v;
+            data[2 * i + 1] = (byte)(v >> 8);
+        }
+        return new AudioStreamWav { Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = rate, Data = data };
     }
 
     // A 25 ms click at 1.5 kHz, played on every whole second of the timer: a saved clip can be checked by
