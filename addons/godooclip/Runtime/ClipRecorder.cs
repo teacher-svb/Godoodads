@@ -1,0 +1,286 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading.Tasks;
+using Godot;
+using Godoodads.Clip.Core;
+
+namespace Godoodads.Clip;
+
+/// <summary>
+/// Keeps the last seconds of gameplay in memory and saves them on request (brief godooclip §4.1, §4.2).
+/// Recording runs from <see cref="Node._Ready"/> until the node leaves the tree, also while the tree is
+/// paused.
+/// </summary>
+/// <remarks>
+/// A SubViewport at the clip size shows the root viewport's texture, so the GPU downscales and the HUD is
+/// included. Its texture is read back asynchronously, paced by time at the fps setting, into a slot that keeps
+/// only the newest frame. <see cref="FfmpegPipe"/> sends one frame per 1/fps tick of a monotonic clock to
+/// ffmpeg's stdin (the newest frame, or the last one again), so video time follows real time, and keeps
+/// ffmpeg's MPEG-TS output in a <see cref="TsClipRing"/>. The encoder probe and the ffmpeg start run on a
+/// background task, so the game never waits for them. Under the Compatibility renderer there is no
+/// RenderingDevice and the recorder turns itself off with one warning.
+/// </remarks>
+[GlobalClass]
+public partial class ClipRecorder : Node
+{
+    const int MaxReadbacksInFlight = 4;
+
+    sealed record StartResult(FfmpegPipe Pipe, ClipEncoder Encoder, string Error);
+
+    SubViewport _viewport;
+    RenderingDevice _rd;
+    Rid _rdTexture;
+    int _frameBytes;
+    string _pixFmt;
+    Callable _onData;
+
+    string _ffmpegPath;
+    ClipEncoder _encoder;
+    Task<StartResult> _starting;
+    FfmpegPipe _pipe;
+    FrameSlot<byte[]> _slot;
+    TsClipRing _ring;
+
+    bool _failed;
+    bool _stopped;
+    double _nextRequestSeconds;
+    int _inFlight;
+    long _readbacks, _readbacksDropped, _requestTicks;
+
+    /// <summary>The clip size in pixels, from <c>godooclip/clip_size</c>.</summary>
+    public Vector2I ClipSize { get; private set; }
+    /// <summary>Frames per second of the clip, from <c>godooclip/fps</c>.</summary>
+    public int Fps { get; private set; }
+    /// <summary>Clip length in seconds, from <c>godooclip/clip_seconds</c>.</summary>
+    public double ClipSeconds { get; private set; }
+
+    /// <summary>True while ffmpeg runs and frames are captured.</summary>
+    public bool IsRecording => _pipe != null && !_stopped && !_failed;
+    /// <summary>The ffmpeg encoder in use, or None.</summary>
+    public ClipEncoder Encoder => _encoder;
+    /// <summary>The rawvideo pix_fmt read from the captured texture, or null before the first frame.</summary>
+    public string PixelFormat => _pixFmt;
+
+    /// <summary>Seconds of video in the ring now.</summary>
+    public double BufferedSeconds => _ring?.BufferedSeconds ?? 0;
+    /// <summary>Frames written to ffmpeg, fresh and repeated.</summary>
+    public long FramesSent => _pipe?.FramesSent ?? 0;
+    /// <summary>Frames sent again because no new capture arrived in time (game below the fps setting).</summary>
+    public long FramesRepeated => _pipe?.FramesRepeated ?? 0;
+    /// <summary>Frames dropped after a stall longer than the clip (the pacer's catch-up cap).</summary>
+    public long FramesSkipped => _pipe?.FramesSkipped ?? 0;
+    /// <summary>Captured frames that a newer one replaced before the writer sent them.</summary>
+    public long FramesReplaced => _slot?.Replaced ?? 0;
+    /// <summary>Readbacks requested.</summary>
+    public long Readbacks => _readbacks;
+    /// <summary>Readbacks not requested because <see cref="MaxReadbacksInFlight"/> were still pending.</summary>
+    public long ReadbacksDropped => _readbacksDropped;
+    /// <summary>Mean main-thread time of one readback request, in milliseconds.</summary>
+    public double MeanRequestMs => _readbacks == 0 ? 0 : _requestTicks * 1000.0 / Stopwatch.Frequency / _readbacks;
+
+    public override void _Ready()
+    {
+        ProcessMode = ProcessModeEnum.Always;
+        _rd = RenderingServer.GetRenderingDevice();
+        if (_rd == null)
+        {
+            GD.PushWarning("godooclip: ClipRecorder needs the Forward+ or Mobile renderer; " +
+                "it does not record under Compatibility.");
+            SetProcess(false);
+            return;
+        }
+
+        ClipSize = ClipSettings.SanitizeSize(
+            ProjectSettings.GetSetting(ClipSettings.ClipSizeKey, ClipSettings.DefaultClipSize).AsVector2I());
+        Fps = ClipSettings.SanitizeFps(ProjectSettings.GetSetting(ClipSettings.FpsKey, ClipSettings.DefaultFps).AsInt32());
+        ClipSeconds = ClipSettings.SanitizeSeconds(
+            ProjectSettings.GetSetting(ClipSettings.ClipSecondsKey, ClipSettings.DefaultClipSeconds).AsDouble());
+
+        string setting = ProjectSettings.GetSetting(ClipSettings.FfmpegPathKey, ClipSettings.DefaultFfmpegPath).AsString();
+        if (setting.StartsWith("res://") || setting.StartsWith("user://"))
+            setting = ProjectSettings.GlobalizePath(setting);
+        _ffmpegPath = FfmpegArgs.Locate(setting, OS.GetExecutablePath().GetBaseDir(),
+            System.Environment.GetEnvironmentVariable("PATH"), OS.GetName() == "Windows", File.Exists,
+            out bool settingMissing);
+        if (settingMissing && _ffmpegPath != null)
+            GD.PushWarning($"godooclip: ffmpeg not found at '{setting}' ({ClipSettings.FfmpegPathKey}); " +
+                $"using '{_ffmpegPath}'.");
+        if (_ffmpegPath == null)
+        {
+            Fail(settingMissing
+                ? $"godooclip: ffmpeg not found at '{setting}' ({ClipSettings.FfmpegPathKey}), next to the executable or on PATH; not recording."
+                : "godooclip: ffmpeg was not found next to the executable or on PATH; not recording.");
+            return;
+        }
+
+        _viewport = new SubViewport
+        {
+            Size = ClipSize,
+            Disable3D = true,
+            RenderTargetUpdateMode = SubViewport.UpdateMode.Always,
+        };
+        _viewport.AddChild(new TextureRect
+        {
+            Texture = GetTree().Root.GetTexture(),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            Size = ClipSize,
+        });
+        AddChild(_viewport, false, InternalMode.Front);
+        _onData = Callable.From<byte[]>(OnData);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_failed || _stopped || _viewport == null) return;
+
+        if (_pipe == null)
+        {
+            if (_starting == null)
+            {
+                // The texture's format is known once the viewport has a render target; start ffmpeg then.
+                TryBeginStart();
+                return;
+            }
+            if (!_starting.IsCompleted) return;
+            var result = _starting.Result;
+            _starting = null;
+            _encoder = result.Encoder;
+            if (result.Error != null)
+            {
+                Fail(result.Error);
+                return;
+            }
+            _pipe = result.Pipe;
+            _nextRequestSeconds = 0;
+        }
+
+        if (_pipe.HasEnded)
+        {
+            Fail("godooclip: ffmpeg stopped unexpectedly; not recording.", withStderr: true);
+            return;
+        }
+
+        double now = Time.GetTicksUsec() / 1e6;
+        if (now < _nextRequestSeconds) return;
+        double period = 1.0 / Fps;
+        // Next request one period on; after a slow frame, one period from now (no burst to catch up:
+        // the writer repeats frames to keep the count tied to time).
+        _nextRequestSeconds += period;
+        if (_nextRequestSeconds <= now) _nextRequestSeconds = now + period;
+        if (_inFlight >= MaxReadbacksInFlight)
+        {
+            _readbacksDropped++;
+            return;
+        }
+        long start = Stopwatch.GetTimestamp();
+        var err = _rd.TextureGetDataAsync(_rdTexture, 0, _onData);
+        _requestTicks += Stopwatch.GetTimestamp() - start;
+        if (err != Error.Ok)
+        {
+            Fail($"godooclip: texture readback failed ({err}); not recording.");
+            return;
+        }
+        _inFlight++;
+        _readbacks++;
+    }
+
+    public override void _ExitTree() => Stop();
+
+    /// <summary>
+    /// Writes the buffered clip to <paramref name="path"/> as a video-only MPEG-TS file (res://, user:// or
+    /// absolute; folders are created). Returns <see cref="Error.Unavailable"/> while nothing is buffered.
+    /// </summary>
+    public Error SaveClip(string path)
+    {
+        var data = _ring?.Snapshot() ?? Array.Empty<byte>();
+        if (data.Length == 0) return Error.Unavailable;
+        string dir = path.GetBaseDir();
+        if (!string.IsNullOrEmpty(dir))
+        {
+            var mk = DirAccess.MakeDirRecursiveAbsolute(dir);
+            if (mk != Error.Ok && mk != Error.AlreadyExists) return mk;
+        }
+        using var file = Godot.FileAccess.Open(path, Godot.FileAccess.ModeFlags.Write);
+        if (file == null) return Godot.FileAccess.GetOpenError();
+        file.StoreBuffer(data);
+        return file.GetError();
+    }
+
+    void TryBeginStart()
+    {
+        var texture = _viewport.GetTexture();
+        if (texture == null) return;
+        _rdTexture = RenderingServer.TextureGetRdTexture(texture.GetRid());
+        if (!_rdTexture.IsValid) return;
+
+        var format = _rd.TextureGetFormat(_rdTexture);
+        if (!PixelFormats.TryGet(format.Format, out _pixFmt, out int bpp))
+        {
+            Fail($"godooclip: the captured texture has format {format.Format}, which the recorder does not handle; not recording.");
+            return;
+        }
+        if (format.Width != ClipSize.X || format.Height != ClipSize.Y)
+            return; // not resized yet
+        _frameBytes = ClipSize.X * ClipSize.Y * bpp;
+
+        _slot = new FrameSlot<byte[]>();
+        _ring = new TsClipRing(ClipSeconds);
+        string ffmpeg = _ffmpegPath, pixFmt = _pixFmt;
+        int width = ClipSize.X, height = ClipSize.Y, fps = Fps;
+        int maxCatchUp = Math.Max(1, (int)(Fps * ClipSeconds));
+        var slot = _slot;
+        var ring = _ring;
+        _starting = Task.Run(() =>
+        {
+            var encoder = FfmpegArgs.ChooseEncoder(FfmpegPipe.ProbeEncoders(ffmpeg));
+            if (encoder == ClipEncoder.None)
+                return new StartResult(null, encoder,
+                    $"godooclip: '{ffmpeg}' has neither libopenh264 nor libx264; not recording.");
+            var pipe = new FfmpegPipe(ffmpeg, FfmpegArgs.Build(encoder, width, height, fps, pixFmt), fps,
+                maxCatchUp, slot, ring);
+            return pipe.Start(out string error)
+                ? new StartResult(pipe, encoder, null)
+                : new StartResult(null, encoder, $"godooclip: could not start ffmpeg ({error}); not recording.");
+        });
+    }
+
+    void OnData(byte[] data)
+    {
+        _inFlight--;
+        if (_stopped || _failed || _slot == null) return;
+        if (data == null || data.Length != _frameBytes)
+        {
+            Fail($"godooclip: readback returned {data?.Length ?? 0} bytes, expected {_frameBytes}; not recording.");
+            return;
+        }
+        _slot.Put(data);
+    }
+
+    /// <summary>Stops ffmpeg first, so the error can carry its complete stderr tail, then reports once.</summary>
+    void Fail(string message, bool withStderr = false)
+    {
+        if (_failed) return;
+        _failed = true;
+        var pipe = _pipe;
+        Stop();
+        if (withStderr && pipe != null && pipe.StderrTail.Length > 0)
+            message += "\n" + pipe.StderrTail;
+        GD.PushError(message);
+    }
+
+    /// <summary>Waits for a pending start, then stops ffmpeg (stdin closed, 2 s grace, then killed).</summary>
+    void Stop()
+    {
+        if (_stopped) return;
+        _stopped = true;
+        SetProcess(false);
+        if (_starting != null)
+        {
+            if (_starting.Wait(10000)) _pipe ??= _starting.Result.Pipe;
+            _starting = null;
+        }
+        _pipe?.Stop();
+    }
+}

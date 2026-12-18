@@ -1,0 +1,68 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://demo/godooclip/ClipDemo.cs" id="1_demo"]
+[ext_resource type="Script" path="res://addons/godooclip/Runtime/ClipRecorder.cs" id="2_rec"]
+
+[sub_resource type="BoxMesh" id="Box"]
+
+[sub_resource type="TorusMesh" id="Torus"]
+
+[sub_resource type="PrismMesh" id="Prism"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.12, 0.14, 0.2, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="ClipDemo" type="Node3D" node_paths=PackedStringArray("Recorder", "TimerLabel", "StatsLabel")]
+script = ExtResource("1_demo")
+Recorder = NodePath("ClipRecorder")
+TimerLabel = NodePath("Hud/Timer")
+StatsLabel = NodePath("Hud/Stats")
+
+[node name="ClipRecorder" type="Node" parent="."]
+script = ExtResource("2_rec")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 4, 0)
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.97, 0.243, 0, -0.243, 0.97, 0, 1.2, 5)
+
+[node name="Shapes" type="Node3D" parent="."]
+
+[node name="Box" type="MeshInstance3D" parent="Shapes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 0)
+mesh = SubResource("Box")
+
+[node name="Torus" type="MeshInstance3D" parent="Shapes"]
+mesh = SubResource("Torus")
+
+[node name="Prism" type="MeshInstance3D" parent="Shapes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+mesh = SubResource("Prism")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+
+[node name="Timer" type="Label" parent="Hud"]
+offset_left = 24.0
+offset_top = 16.0
+offset_right = 424.0
+offset_bottom = 112.0
+theme_override_font_sizes/font_size = 72
+text = "0.00"
+
+[node name="Stats" type="Label" parent="Hud"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -120.0
+offset_right = 1200.0
+offset_bottom = -16.0
+grow_vertical = 0
+theme_override_font_sizes/font_size = 18

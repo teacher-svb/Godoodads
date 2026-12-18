@@ -1,0 +1,198 @@
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Godoodads.Clip.Core;
+using Xunit;
+
+namespace Godoodads.Tests;
+
+// Brief godooclip §4.2: frames follow the clock; ffmpeg arguments, encoder choice and lookup.
+public class ClipFramePacerTests
+{
+    [Fact]
+    public void FirstFrameIsDueAtStart()
+    {
+        var pacer = new FramePacer(30, 900);
+        Assert.Equal(1, pacer.Due(0));
+        pacer.Record(1, fresh: true);
+        Assert.Equal(0, pacer.Due(0.01));
+        Assert.Equal(1, pacer.Due(1.0 / 30 + 1e-9));
+    }
+
+    [Fact]
+    public void SentCountFollowsTheClockWhateverTheCallRate()
+    {
+        // Called at 20 Hz (game below the fps setting) with fps 30: after 10 s exactly 301 frames.
+        var pacer = new FramePacer(30, 900);
+        for (int i = 0; i <= 200; i++)
+        {
+            double t = i * 0.05;
+            int due = pacer.Due(t);
+            pacer.Record(due, fresh: true);
+        }
+        Assert.Equal(301, pacer.Sent);
+        // 200 calls after the first, 301 frames: 100 of them had to be repeats.
+        Assert.Equal(100, pacer.Repeats);
+    }
+
+    [Fact]
+    public void StallCatchesUpWithRepeatsUpToTheCap()
+    {
+        var pacer = new FramePacer(30, 90);
+        pacer.Record(pacer.Due(0), true);
+        int due = pacer.Due(2.0); // 60 frames missed
+        Assert.Equal(60, due);
+        pacer.Record(due, fresh: false);
+        Assert.Equal(60, pacer.Repeats);
+        Assert.Equal(0, pacer.Skipped);
+    }
+
+    [Fact]
+    public void LongStallSkipsBeyondTheCapAndKeepsTheScheduleAfterwards()
+    {
+        var pacer = new FramePacer(30, 90);
+        pacer.Record(pacer.Due(0), true);
+        int due = pacer.Due(10.0); // 300 missed, cap 90
+        Assert.Equal(90, due);
+        Assert.Equal(210, pacer.Skipped);
+        pacer.Record(due, true);
+        Assert.Equal(0, pacer.Due(10.0));
+        Assert.Equal(1, pacer.Due(10.0 + 1.0 / 30 + 1e-9));
+    }
+
+    [Fact]
+    public void SecondsUntilNextPointsAtTheNextTick()
+    {
+        var pacer = new FramePacer(30, 900);
+        pacer.Record(pacer.Due(0), true);
+        Assert.Equal(1.0 / 30 - 0.01, pacer.SecondsUntilNext(0.01), 9);
+        Assert.Equal(0, pacer.SecondsUntilNext(1));
+    }
+
+    [Fact]
+    public void SlotKeepsOnlyTheNewestFrame()
+    {
+        var slot = new FrameSlot<byte[]>();
+        Assert.Null(slot.Take());
+        var a = new byte[1];
+        var b = new byte[1];
+        slot.Put(a);
+        slot.Put(b);
+        Assert.Same(b, slot.Take());
+        Assert.Null(slot.Take());
+        Assert.Equal(1, slot.Replaced);
+    }
+}
+
+public class ClipFfmpegArgsTests
+{
+    const string Encoders = @"Encoders:
+ V..... = Video
+ A..... = Audio
+ ------
+ V....D libx264              libx264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (codec h264)
+ V....D libx264rgb           libx264 H.264 RGB (codec h264)
+ V....D libopenh264          OpenH264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (codec h264)
+ A....D aac                  AAC (Advanced Audio Coding)
+";
+
+    [Fact]
+    public void PrefersOpenH264()
+    {
+        Assert.Equal(ClipEncoder.OpenH264, FfmpegArgs.ChooseEncoder(Encoders));
+    }
+
+    [Fact]
+    public void FallsBackToX264ThenNone()
+    {
+        string noOpen = string.Join("\n", Encoders.Split('\n').Where(l => !l.Contains("libopenh264")));
+        Assert.Equal(ClipEncoder.X264, FfmpegArgs.ChooseEncoder(noOpen));
+        Assert.Equal(ClipEncoder.None, FfmpegArgs.ChooseEncoder(" V....D libx264rgb  RGB only\n"));
+        Assert.Equal(ClipEncoder.None, FfmpegArgs.ChooseEncoder(""));
+        Assert.Equal(ClipEncoder.None, FfmpegArgs.ChooseEncoder(" A....D libx264  not video\n"));
+    }
+
+    [Fact]
+    public void X264ArgumentsHaveOneKeyframePerSecondAndTsOutput()
+    {
+        var args = FfmpegArgs.Build(ClipEncoder.X264, 960, 540, 30, "bgra");
+        AssertPair(args, "-pix_fmt", "bgra");
+        AssertPair(args, "-video_size", "960x540");
+        AssertPair(args, "-framerate", "30");
+        AssertPair(args, "-i", "pipe:0");
+        AssertPair(args, "-c:v", "libx264");
+        AssertPair(args, "-g", "30");
+        AssertPair(args, "-sc_threshold", "0");
+        AssertPair(args, "-f", "mpegts");
+        Assert.Equal("pipe:1", args[^1]);
+        Assert.Contains("-an", args);
+    }
+
+    [Fact]
+    public void OpenH264ArgumentsUseIt()
+    {
+        var args = FfmpegArgs.Build(ClipEncoder.OpenH264, 640, 360, 25, "rgba");
+        AssertPair(args, "-c:v", "libopenh264");
+        AssertPair(args, "-g", "25");
+        Assert.DoesNotContain("libx264", args);
+    }
+
+    static void AssertPair(List<string> args, string key, string value)
+    {
+        int i = args.LastIndexOf(key);
+        Assert.True(i >= 0 && i + 1 < args.Count, $"{key} missing");
+        // -pix_fmt appears twice (input, output); the input one is checked through IndexOf.
+        if (key == "-pix_fmt") i = args.IndexOf(key);
+        Assert.Equal(value, args[i + 1]);
+    }
+
+    [Fact]
+    public void LocateUsesSettingThenExecutableDirThenPath()
+    {
+        var files = new HashSet<string> { "/game/ffmpeg", "/usr/bin/ffmpeg", "/opt/my ffmpeg/ff" };
+        bool Exists(string p) => files.Contains(p);
+        Assert.Equal("/opt/my ffmpeg/ff", FfmpegArgs.Locate("/opt/my ffmpeg/ff", "/game", "/usr/bin", false, Exists, out bool missing));
+        Assert.False(missing);
+        Assert.Equal("/game/ffmpeg", FfmpegArgs.Locate("", "/game", "/usr/bin", false, Exists, out missing));
+        Assert.False(missing);
+        Assert.Equal("/usr/bin/ffmpeg", FfmpegArgs.Locate("", "/other", "/sbin:/usr/bin", false, Exists, out _));
+        Assert.Null(FfmpegArgs.Locate("", "/other", "/sbin", false, Exists, out _));
+    }
+
+    [Fact]
+    public void MissingSettingFallsBackAndSaysSo()
+    {
+        // A developer's absolute path on a tester's machine: ffmpeg ships next to the executable.
+        var files = new HashSet<string> { "/game/ffmpeg", "/usr/bin/ffmpeg" };
+        bool Exists(string p) => files.Contains(p);
+        Assert.Equal("/game/ffmpeg", FfmpegArgs.Locate("/home/dev/ffmpeg", "/game", "/usr/bin", false, Exists, out bool missing));
+        Assert.True(missing);
+        Assert.Equal("/usr/bin/ffmpeg", FfmpegArgs.Locate("/home/dev/ffmpeg", "/other", "/usr/bin", false, Exists, out missing));
+        Assert.True(missing);
+        Assert.Null(FfmpegArgs.Locate("/home/dev/ffmpeg", "/other", "/sbin", false, Exists, out missing));
+        Assert.True(missing);
+    }
+
+    [Fact]
+    public void PixelFormatsCoverEightBitOnly()
+    {
+        Assert.True(PixelFormats.TryGet(RenderingDevice.DataFormat.R8G8B8A8Unorm, out var f, out int b));
+        Assert.Equal(("rgba", 4), (f, b));
+        Assert.True(PixelFormats.TryGet(RenderingDevice.DataFormat.B8G8R8A8Srgb, out f, out b));
+        Assert.Equal(("bgra", 4), (f, b));
+        // Float targets hold linear light: unmapped, so the recorder reports them instead of a dark video.
+        Assert.False(PixelFormats.TryGet(RenderingDevice.DataFormat.R16G16B16A16Sfloat, out _, out _));
+        Assert.False(PixelFormats.TryGet(RenderingDevice.DataFormat.A2B10G10R10UnormPack32, out _, out _));
+        Assert.False(PixelFormats.TryGet(RenderingDevice.DataFormat.R8Unorm, out _, out _));
+    }
+
+    [Fact]
+    public void SettingsAreSanitised()
+    {
+        Assert.Equal(new Vector2I(960, 540), ClipSettings.SanitizeSize(new Vector2I(961, 541)));
+        Assert.Equal(new Vector2I(16, 4096), ClipSettings.SanitizeSize(new Vector2I(1, 9999)));
+        Assert.Equal(120, ClipSettings.SanitizeFps(500));
+        Assert.Equal(ClipSettings.DefaultClipSeconds, ClipSettings.SanitizeSeconds(double.NaN));
+        Assert.Equal(1, ClipSettings.SanitizeSeconds(0.2));
+    }
+}

@@ -55,7 +55,7 @@ tools/fetch_ffmpeg.py   (M3)
 
 - A `SubViewport` at the clip size holds a `TextureRect` that shows the root viewport's texture, so the GPU downscales and the HUD is included. The readback cost does not depend on the window size (a 4K monitor with `canvas_items` stretch gives a 4K root texture).
 - Frames are read with `RenderingDevice.TextureGetDataAsync` (through `RenderingServer.TextureGetRdTexture`), paced by time at the fps setting (default 30, so every second frame at 60 fps). The synchronous `Texture2D.GetImage()` blocks 11–13 ms and is not used.
-- The pixel format is read at runtime from the RD texture (RGBA or BGRA, 8-bit or half-float HDR) and passed to ffmpeg as its `pix_fmt`. An unknown format gives one error and stops the recorder.
+- The pixel format is read at runtime from the RD texture (RGBA or BGRA, 8-bit) and passed to ffmpeg as its `pix_fmt`. An unknown format gives one error and stops the recorder. The recorder's SubViewport is never HDR, so the copy is 8-bit even when the game renders in HDR; float formats would hold linear light and need a conversion first, so they are not mapped (review of `clp-m0-capture-ffmpeg`).
 - Under the Compatibility renderer there is no `RenderingDevice`: the recorder disables itself with one clear warning and no errors.
 
 #### 4.2 Encoder and ring (M0)
@@ -65,7 +65,8 @@ tools/fetch_ffmpeg.py   (M3)
 - The encoder is probed from `ffmpeg -encoders`: `libopenh264` first, else `libx264 -preset ultrafast` (developer machines only; GPL).
 - C# keeps stdout in a ring of whole GOPs. A GOP starts at a video packet with `payload_unit_start` and `random_access_indicator`. The oldest GOPs are dropped while the rest still covers the clip length, so a clip is between the length and the length plus one second. The latest PAT and PMT are kept so every snapshot is a valid stream.
 - `SaveClip(path)` writes the snapshot as a video-only `.ts` (M0); from M1 the save produces an `.mp4` with audio.
-- ffmpeg path is a project setting; empty means next to the executable, then PATH.
+- ffmpeg path is a project setting; empty means next to the executable, then PATH. A set path that does not exist (a developer's absolute path on a tester's machine) gives a warning and falls back to the same search.
+- The encoder probe and the ffmpeg start run on a background task, so the game's first frames never wait for them.
 
 #### 4.3 Audio (M1)
 
