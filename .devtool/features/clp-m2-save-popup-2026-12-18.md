@@ -6,7 +6,7 @@ assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T16:30:00.000Z"
-modified: "2026-12-19T00:30:00.000Z"
+modified: "2026-12-19T00:50:00.000Z"
 completedAt: null
 labels: ["v1.0.0", "m2", "ui"]
 order: "c4"
@@ -67,3 +67,15 @@ One autoload with `SaveClip()`, a `ClipSaved` signal and a hook for extra files 
 - Behaviour with `PauseTree`.
 - Running other demos in this project now also starts the recorder (the autoload); M3's feature tag limits it to playtest builds.
 - The README section is left for M3's release card.
+
+## Added on board request (2026-12-19): recording off by default
+The board asked for a switch so that enabling the addon does not start recording.
+- **Setting:** `godooclip/enabled`, default **off**. When it is off, the autoload starts no recorder or ffmpeg, and `Report()` returns Unavailable.
+- **Runtime:** `StartRecording()`, `StopRecording()` (Busy while a report is in progress) and `IsRecording`; `Recorder` is null while not recording.
+- **Demo:** calls `StartRecording()` itself unless `--no-recorder` is given, so the other demos in this project record nothing.
+- **Brief:** §4.4 and §5 updated.
+
+**Checks:**
+- gdUnit4 `RecordsOnlyWhenEnabledOrStarted`: off by default, no recorder, Unavailable; start twice gives one recorder; stop removes it.
+- Engine **7 passed**, Core 724.
+- A demo report run gives the folder with the clip, saved 0.09 s after the call.
