@@ -1,0 +1,6 @@
+# Build environment for godooclip's minimal ffmpeg for Linux x86_64 (brief godooclip §4.5):
+# manylinux_2_28 (AlmaLinux 8, glibc 2.28, GCC 14), so the binary runs wherever Godot 4.7 runs.
+# The image is pinned by digest (its GCC toolset is part of it) and nasm by version.
+FROM quay.io/pypa/manylinux_2_28_x86_64@sha256:a68affc83eb85ea2d53c3ae9a72166148da53633b0a0e78b09b4ada08d958f5e
+RUN dnf install -y --enablerepo=powertools nasm-2.15.03-3.el8 && dnf clean all
+WORKDIR /build

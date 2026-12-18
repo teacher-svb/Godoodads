@@ -14,13 +14,17 @@ config/name="Godoodads"
 config/description="Demo and test project for the Godot Editor Tools suite."
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
+[autoload]
+
+Godooclip="*res://addons/godooclip/Runtime/ClipReporter.cs"
+
 [dotnet]
 
 project/assembly_name="Godoodads"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg", "res://addons/godooscatter/plugin.cfg", "res://addons/godoowave/plugin.cfg", "res://addons/godoodungeon/plugin.cfg", "res://addons/godoocurves/plugin.cfg", "res://addons/godooflip/plugin.cfg")
+enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg", "res://addons/godooscatter/plugin.cfg", "res://addons/godoowave/plugin.cfg", "res://addons/godoodungeon/plugin.cfg", "res://addons/godoocurves/plugin.cfg", "res://addons/godooflip/plugin.cfg", "res://addons/godooclip/plugin.cfg")
 
 [godot_mcp]
 
