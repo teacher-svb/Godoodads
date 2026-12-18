@@ -55,7 +55,7 @@ Each report gets its own folder: `user://playtest/<yyyyMMdd_HHmmss>/`. It holds:
 | Member | What it does |
 |---|---|
 | `StartRecording()`, `StopRecording()` | Start or stop the recorder. `StopRecording` returns Busy while a report is still saving. |
-| `IsRecording`, `IsReporting` | State. |
+| `IsRecording`, `IsReporting` | State. `IsRecording` turns false when the recorder fails (for example when ffmpeg ends). |
 | `Report()` | Save the clip and open the popup. Returns Unavailable while nothing records, Busy during a report. |
 | `SendReport(message)` | Save the clip with your own message, without the popup (for your own UI). |
 | `SetReportText(key, value)` | Add a `key: value` line to every `message.txt` (level, player position, build). An empty value removes it. |
@@ -63,6 +63,7 @@ Each report gets its own folder: `user://playtest/<yyyyMMdd_HHmmss>/`. It holds:
 | `ReportCollecting(folder)` | Signal: write extra files into the folder (a save game, a log) before `message.txt`. |
 | `ReportSaved(folder, error)` | Signal: the report is complete. |
 | `PopupOpened`, `PopupClosed` | Signals, for your own pause handling. |
+| `RecordingFailed(message)` | Signal: the recorder stopped by itself. A report still saves what it recorded before, and `message.txt` gets a `recorder: stopped (…)` line. `StartRecording()` starts a new recorder. |
 
 ### The popup
 

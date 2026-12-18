@@ -20,6 +20,7 @@ First release. godooclip is a **runtime** addon for playtest builds: its `Godooc
   - Extra files and lines can be added through `ReportCollecting` and `SetReportText`.
 - **Popup:** works with keyboard and controller, while the tree is paused, and with the on-screen keyboard.
 - **Recording is off by default.** Turn on Enabled, or call `StartRecording()`.
+- **A failed recorder** (for example, ffmpeg ended) turns `IsRecording` off and emits `RecordingFailed`. Reports still save what it recorded before and name the failure in `message.txt`, and `StartRecording()` starts a new one.
 - **Playtest exports:**
   - Presets with the `playtest` feature tag get ffmpeg, its licence and a notice next to the executable.
   - Other exports get none of these files and record nothing.

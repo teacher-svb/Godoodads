@@ -37,6 +37,10 @@ public partial class ClipRecorder : Node
     [Signal]
     public delegate void ClipSavedEventHandler(string path, Error error);
 
+    /// <summary>The recorder stopped by itself; <paramref name="message"/> says why (also <see cref="FailureMessage"/>).</summary>
+    [Signal]
+    public delegate void RecorderFailedEventHandler(string message);
+
     const int SaveTimeoutMs = 30000;
 
     SubViewport _viewport;
@@ -77,6 +81,12 @@ public partial class ClipRecorder : Node
 
     /// <summary>Seconds of audio at the end of a clip (<c>godooclip/audio_seconds</c>, capped at the clip length).</summary>
     public double AudioSeconds { get; private set; }
+
+    /// <summary>
+    /// Why the recorder stopped by itself (ffmpeg missing or ended, an unusable texture), or null. Once set,
+    /// the recorder stays stopped; <see cref="SaveClip"/> still saves what it recorded before.
+    /// </summary>
+    public string FailureMessage { get; private set; }
 
     /// <summary>True while ffmpeg runs and frames are captured.</summary>
     public bool IsRecording => _pipe != null && !_stopped && !_failed;
@@ -249,7 +259,14 @@ public partial class ClipRecorder : Node
         _readbacks++;
     }
 
-    public override void _ExitTree() => Stop();
+    public override void _ExitTree()
+    {
+        Stop();
+        // Stop waits for a save only the first time it runs. After a failure it already ran, but a report
+        // may have started a save since then (the rings stay): wait for that one too, so the reporter's
+        // quit path sees the finished file (clp-m3-recorder-failure).
+        _saving?.Wait(SaveTimeoutMs + 2000);
+    }
 
     /// <summary>
     /// Starts saving the buffered clip to <paramref name="path"/> (res://, user:// or absolute; folders are
@@ -450,8 +467,12 @@ public partial class ClipRecorder : Node
         _slot.Put(new CapturedFrame(data, requested));
     }
 
-    /// <summary>Stops ffmpeg first, so the error can carry its complete stderr tail, then reports once.</summary>
-    void Fail(string message, bool withStderr = false)
+    /// <summary>
+    /// Stops ffmpeg first, so the error can carry its complete stderr tail, then reports once: an error in
+    /// the log, <see cref="FailureMessage"/> and <see cref="RecorderFailed"/>. The rings stay, so
+    /// <see cref="SaveClip"/> still saves what was recorded before. Internal for tests.
+    /// </summary>
+    internal void Fail(string message, bool withStderr = false)
     {
         if (_failed) return;
         _failed = true;
@@ -459,7 +480,10 @@ public partial class ClipRecorder : Node
         Stop();
         if (withStderr && pipe != null && pipe.StderrTail.Length > 0)
             message += "\n" + pipe.StderrTail;
+        FailureMessage = message;
         GD.PushError(message);
+        // Deferred: handlers run on the main thread after this frame's work, whoever called Fail.
+        CallDeferred(GodotObject.MethodName.EmitSignal, SignalName.RecorderFailed, message);
     }
 
     /// <summary>Waits for a pending start, then stops ffmpeg (stdin closed, 2 s grace, then killed).</summary>

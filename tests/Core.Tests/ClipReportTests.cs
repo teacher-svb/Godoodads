@@ -64,6 +64,39 @@ public class ClipReportFlowTests
 {
     const string Folder = "user://playtest/a", Clip = "user://playtest/a/clip.mp4";
 
+    // clp-m3-recorder-failure: a report after the recorder stopped by itself names the failure.
+    [Fact]
+    public void TheRecorderFailureTravelsWithTheReport()
+    {
+        var flow = new ReportFlow();
+        flow.Begin(Folder, Clip, null, "godooclip: ffmpeg stopped unexpectedly; not recording.\nstderr tail");
+        flow.OnMessage("froze");
+        var done = flow.OnClipSaved(Clip, Godot.Error.Ok);
+        Assert.Equal("godooclip: ffmpeg stopped unexpectedly; not recording.\nstderr tail", done.RecorderFailure);
+
+        flow.Begin(Folder, Clip, "quit early", "failed");
+        Assert.Equal("failed", flow.Abandon().RecorderFailure);   // the quit path keeps it too
+
+        flow.Begin(Folder, Clip, "fine");
+        Assert.Null(flow.OnClipSaved(Clip, Godot.Error.Ok).RecorderFailure);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("  ", null)]
+    [InlineData("ffmpeg stopped", "stopped (ffmpeg stopped)")]
+    [InlineData("first line\r\nstderr: broken pipe", "stopped (first line)")]
+    [InlineData("  padded \nmore", "stopped (padded)")]
+    public void RecorderFieldNamesTheFirstLine(string failure, string expected) =>
+        Assert.Equal(expected, ReportFlow.RecorderField(failure));
+
+    [Fact]
+    public void RecorderFieldIsCut()
+    {
+        string field = ReportFlow.RecorderField(new string('x', 500));
+        Assert.Equal($"stopped ({new string('x', ReportFlow.MaxRecorderFieldLength - 1)}…)", field);
+    }
+
     [Fact]
     public void MessageFirstThenClip()
     {

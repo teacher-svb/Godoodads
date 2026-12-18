@@ -91,6 +91,11 @@ As built (`clp-m2-save-popup`):
   - `ReportCollecting(folder)` fires before `message.txt` is written; handlers write their own files there.
   - `SetReportText(key, value)` adds a line to every `message.txt` (an empty value removes it).
   - `ReportSaved(folder, error)` fires when both are written; `PopupOpened` / `PopupClosed` tell the game about the popup, and `PauseTree` (default off) lets the popup pause the tree.
+- **A failed recorder** (`clp-m3-recorder-failure`):
+  - When ffmpeg is missing or ends, or the texture can't be used, the recorder stops by itself.
+  - Its rings stay, so a report still saves the clip recorded before the failure, and `message.txt` adds `recorder: stopped (<first line of the error>)`.
+  - The autoload's `IsRecording` turns false and it emits `RecordingFailed(message)`. `StartRecording()` replaces the failed recorder, but not while a report is pending.
+  - Checked in nested kwin: ffmpeg killed at 12 s, a report at 15 s gave an 11 s clip with sound and the `recorder:` line.
 - **Quitting mid-report:** a message already sent is still written when the game quits before the clip's save reports back (the `clip` line says whether the file got finished). The decisions live in Core `ReportFlow`.
 - **`message.txt`:** the message (or "(no message)"), `---`, then `key: value` lines: time, project, version, os, godot, clip, and the game's texts.
 - **Popup:**
@@ -138,6 +143,38 @@ An `EditorExportPlugin` copies ffmpeg next to the executable only for presets wi
 - **openh264 checked (2026-12-18):** a demo report with BtbN's Linux build encoded with openh264: Constrained Baseline, 742 kbit/s at 854×480, 20 fps, about 2.8 MB per 30 s. It was the first openh264 run.
 
 ---
+
+#### 4.6 MJPEG without ffmpeg (M3, planned)
+
+**Board decision 2026-12-19:** godooclip drops ffmpeg and writes its own MJPEG `.avi` with 16-bit PCM sound. The clips only need to play in VLC on the developer's Linux machine. This removes bundling, hosting, licences and patents (§4.5 and §6.6 are replaced). Cards `clp-m3-mjpeg-core`, `-runtime`, `clp-m3-remove-ffmpeg` and `clp-m3-mjpeg-review`.
+
+**Spike results** (`clp-m3-mjpeg-spike`, Godot 4.7.2, demo at 1920×1080 with 1500 cubes, clip 854×480 at 20 fps, nested KWin):
+- **Thread safety:** `Image.SaveJpgToBuffer` is safe on several threads at once. Godot 4.7 uses libjpeg-turbo 3.1.3 with a TurboJPEG handle per call and no shared state (`modules/jpg/image_loader_libjpeg_turbo.cpp`). It converts to RGB8 and uses 4:2:0 subsampling. Measured: 4 threads × 600 encodes while the main thread ran gave byte-identical output.
+- **Cost:** 4.0–4.3 ms per encode on the writer thread, for about 18 fresh frames a second, so about 0.08 cores. ffmpeg with x264 used 0.13 cores. The game's frame time is the same as with ffmpeg: median 0.93–0.96 ms against 0.89–1.00 ms (0.77–0.90 ms without a recorder). Each encode allocates only its output array.
+- **Size per frame:** at quality 0.6 about 19 KB, at 0.75 about 22.5 KB, at 0.9 about 31 KB (sync scene at 0.75: 16 KB). At 0.75 that is about 13.5 MB per 30 s, both in memory and on disk. ffmpeg's process peaked at 90 MB. **Default quality: 0.75.** The demo's small HUD text stays readable at that quality.
+
+**Core classes** (`clp-m3-mjpeg-core`):
+- **`JpegRing`:** keeps JPEG frames by the pacer's frame number.
+  - A repeat shares the previous array and costs no memory.
+  - It trims to `ceil(length × fps)` frames, with a 256 MB cap that counts each array once.
+  - `Snapshot(out firstFrame)` fills gaps with the frame before them.
+- **`AviWriter.Write(Stream, AviClip)`:** writes the layout below.
+  - Float audio is converted to 16-bit with clamping, and cut at the video's end.
+  - Sizes are computed first, so the stream need not seek. A clip with no frames, or a file over 1 GiB, is refused before anything is written.
+
+**AVI layout** (AVI 1.0, enough below 1 GB; tried out in the spike with `write_avi.py`):
+- `RIFF 'AVI '`, then `LIST 'hdrl'`:
+  - `avih`: µs per frame, flags `AVIF_HASINDEX | AVIF_ISINTERLEAVED` (0x110), total frames, 2 streams, width and height.
+  - Video: a `LIST 'strl'` with `strh` (`vids`, `MJPG`, scale 1, rate = fps, length = frames) and `strf` (BITMAPINFOHEADER, 24 bit, `MJPG`).
+  - Audio: a `LIST 'strl'` with `strh` (`auds`, scale 4, rate = 4 × sample rate, sample size 4, length = sample frames) and `strf` (WAVEFORMATEX PCM, 2 channels, 16 bit, cbSize 0).
+- `LIST 'movi'`, one second at a time: a `01wb` chunk with the second's audio, then that second's `00dc` JPEG chunks. Odd sizes are padded to even.
+- `idx1`: one 16-byte entry per chunk (id, flags 0x10, offset from the `movi` fourcc, size).
+- A repeated frame is written again (about 10% of frames). An index entry pointing back to the earlier chunk could save that, but it is not standard.
+- The sample rate comes from the audio ring (44.1 kHz with the Dummy driver, 48 kHz otherwise).
+- **Checked:**
+  - ffprobe and a full ffmpeg decode report no errors. Their one note, "Guessed Channel Layout: stereo", can be avoided with WAVE_FORMAT_EXTENSIBLE if wanted.
+  - The flash/beep sync is identical to the H.264 clip of the same run (mean +7.9 ms).
+  - VLC 3.0.24 (flatpak) played it from a seek to 20 s: the first frame matches the AVI's frame at 20 s, and it decoded 4 s of sound.
 
 ### 5. Settings
 
