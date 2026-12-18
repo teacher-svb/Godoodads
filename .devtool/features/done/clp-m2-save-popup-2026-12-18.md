@@ -1,13 +1,13 @@
 ---
 id: "clp-m2-save-popup-2026-12-18"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T16:30:00.000Z"
-modified: "2026-12-19T01:30:00.000Z"
-completedAt: null
+modified: "2026-12-18T21:49:32.000Z"
+completedAt: "2026-12-18T21:49:32.000Z"
 labels: ["v1.0.0", "m2", "ui"]
 order: "c4"
 ---
@@ -96,3 +96,6 @@ The board asked for a switch so that enabling the addon does not start recording
 **Pre-existing, not fixed:** after the recorder fails (ffmpeg died), the reporter still counts it as recording, and `Report()` saves the clip left in the ring. That clip is still useful (the last seconds before the failure). M3's playtest checks may want `IsRecording` to reflect the failure.
 
 After the fixes: Core **733 passed**, gdUnit4 `~Clip` **8 passed**, build without warnings.
+
+## Manual check
+The user tested it in the demo on 2026-12-18, with keyboard and controller: everything works.
