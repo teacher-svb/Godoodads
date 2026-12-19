@@ -1,13 +1,13 @@
 ---
 id: "clp-m3-release-2026-12-18"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T16:30:00.000Z"
-modified: "2026-12-19T00:47:39.000Z"
-completedAt: null
+modified: "2026-12-19T00:50:07.000Z"
+completedAt: "2026-12-19T00:50:07.000Z"
 labels: ["v1.0.0", "m3", "release", "review"]
 order: "c7"
 ---
@@ -38,3 +38,9 @@ This card is trivial (a release checklist), so it has no plan.
 - Board decision: Bluetooth output latency stays in the timing, as designed.
 
 **After board approval:** merge `godooclip-m0` into main, push the tag `godooclip-v1.0.0` on the merge commit, and watch the *Release addon* run.
+
+**Released 2026-12-19** (board approval):
+- `origin/main` was fast-forwarded first, then `godooclip-m0` was merged with `--no-ff`: merge commit `d52bdce`. Core passed 714 tests on main.
+- `main` and the tag `godooclip-v1.0.0` were pushed to origin.
+- The GitHub mirror's *Release addon* run 50420788540 passed every step: Core tests, package, smoke test and publish.
+- Release "godooclip 1.0.0", with `godooclip-1.0.0.zip`.
