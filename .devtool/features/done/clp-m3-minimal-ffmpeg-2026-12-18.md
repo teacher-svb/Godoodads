@@ -1,13 +1,13 @@
 ---
 id: "clp-m3-minimal-ffmpeg-2026-12-18"
-status: "review"
+status: "done"
 priority: "high"
 assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T22:05:02.000Z"
-modified: "2026-12-18T23:25:31.000Z"
-completedAt: null
+modified: "2026-12-19T00:50:29.000Z"
+completedAt: "2026-12-19T00:50:29.000Z"
 labels: ["v1.0.0", "m3", "distribution", "infra"]
 order: "c62"
 ---
@@ -142,3 +142,5 @@ Measure the size, the encode CPU and the startup time against the BtbN build.
 
 ## Superseded (2026-12-19)
 The board chose its own MJPEG `.avi` without ffmpeg, because the GitHub ffmpeg release was taken down over hosting concerns. `clp-m3-remove-ffmpeg-2026-12-19` removes this work, except the feature-tag gate. The Windows check is no longer needed.
+
+**Closed 2026-12-19 (board):** superseded. godooclip 1.0.0 shipped without ffmpeg (`clp-m3-remove-ffmpeg`, tag `godooclip-v1.0.0`); the work here stays in git history.
