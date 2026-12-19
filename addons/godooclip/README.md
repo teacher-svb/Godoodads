@@ -97,8 +97,9 @@ godooclip has no third-party code or programs. The JPEG encoder is part of Godot
 ## Good to know
 
 - **Cost:** about 0.1 ms per frame on the game's main thread. The JPEG encoder thread uses about 0.07 of a CPU core.
-- **Memory and size:** the last 30 s take about 12 MB in memory. A 30 s clip at the default settings is about 18 MB: 12–13 MB of picture and 5 MB of sound.
+- **Memory and size:** the last 30 s take about 24 MB in memory: 12 MB of picture and 12 MB of sound (32 s of float stereo at 48 kHz). A save briefly needs another 12 MB. A 30 s clip at the default settings is about 18 MB: 12–13 MB of picture and 5 MB of sound.
 - **Saving:** the clip is saved in the background, in well under 0.1 s.
 - **Compatibility renderer:** recording turns itself off there, with a warning.
 - **Master bus effects:** changing an effect on the Master bus while recording can shift the later sound by a few tens of milliseconds.
 - **A crash loses the clip:** it is kept only in memory.
+- **Bluetooth headphones:** the clip's sound is timed by when the player hears it, so with Bluetooth (about 150–200 ms of delay) it comes that much later than the picture, as it did for the player.

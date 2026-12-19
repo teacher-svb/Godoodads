@@ -47,7 +47,8 @@ public static class ClipSettings
     public const int MaxFps = 120;
 
     /// <summary>
-    /// H.264 in yuv420p needs even sides, so odd sizes are rounded down; sides are clamped to
+    /// Odd sizes are rounded down to even sides, so the JPEG's 4:2:0 chroma covers whole pixel pairs (a
+    /// rule from the H.264 era, kept because it costs nothing); sides are clamped to
     /// [<see cref="MinSide"/>, <see cref="MaxSide"/>].
     /// </summary>
     public static Vector2I SanitizeSize(Vector2I size) =>
@@ -67,8 +68,8 @@ public static class ClipSettings
         double.IsNaN(audioSeconds) || audioSeconds < 0 ? clipSeconds : Math.Min(audioSeconds, clipSeconds);
 
     /// <summary>
-    /// Seconds the audio ring holds: the clip plus 2 s of slack (the video ring can hold up to one GOP more)
-    /// for whole-clip audio, else exactly the audio kept, so only the clip's last seconds are audible.
+    /// Seconds the audio ring holds: the clip plus 2 s of slack for whole-clip audio (the clip's first frame
+    /// showed a content delay before its tick, and a save reads a moment after the cut), else exactly the audio kept, so only the clip's last seconds are audible.
     /// </summary>
     public static double AudioRingSeconds(double audioSeconds, double clipSeconds) =>
         audioSeconds >= clipSeconds ? clipSeconds + 2 : audioSeconds;

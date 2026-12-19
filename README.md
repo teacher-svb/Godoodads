@@ -11,6 +11,7 @@ A suite of independent editor addons for Godot 4.7+ (.NET / C#). Each addon live
 | godoodungeon (Dungeon Generator) | `addons/godoodungeon/` | 1.3.1, see its [README](addons/godoodungeon/README.md) | [docs/briefs/dungeon_generator.md](docs/briefs/dungeon_generator.md) |
 | godoocurves | `addons/godoocurves/` | 1.0.0, see its [README](addons/godoocurves/README.md) | [docs/briefs/godoocurves.md](docs/briefs/godoocurves.md) |
 | godooflip (runtime page-flip book) | `addons/godooflip/` | 1.0.2, see its [README](addons/godooflip/README.md) | [docs/briefs/godooflip.md](docs/briefs/godooflip.md) |
+| godooclip (runtime playtest clips) | `addons/godooclip/` | 1.0.0, see its [README](addons/godooclip/README.md) | [docs/briefs/godooclip.md](docs/briefs/godooclip.md) |
 
 ## Install an addon
 

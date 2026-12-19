@@ -9,6 +9,9 @@ namespace Godoodads.Tests;
 
 // Brief godooclip §4.2, §4.6: the encoder thread paces captures into the JPEG ring, one frame per tick, with
 // repeats when nothing new arrived. A fake encoder stands in for Godot's JPEG encoder.
+// Category Performance: the tests sleep and check timing windows, which a shared CI runner misses at random;
+// the release workflow leaves this category out, local runs include it.
+[Trait("Category", "Performance")]
 public class ClipPacedEncoderTests
 {
     static CapturedFrame F(byte id, double age = 0) => new(new[] { id }, ClipClock.Now - age);

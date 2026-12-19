@@ -54,7 +54,7 @@ demo/godooclip/
 
 - A `SubViewport` at the clip size holds a `TextureRect` that shows the root viewport's texture, so the GPU downscales and the HUD is included. The readback cost does not depend on the window size (a 4K monitor with `canvas_items` stretch gives a 4K root texture).
 - Frames are read with `RenderingDevice.TextureGetDataAsync` (through `RenderingServer.TextureGetRdTexture`), paced by time at the fps setting (default 20, so every third frame at 60 fps; was 30 until `clp-m0-clip-size`). The synchronous `Texture2D.GetImage()` blocks 11–13 ms and is not used.
-- The pixel format is read at runtime from the RD texture (RGBA or BGRA, 8-bit) and passed to ffmpeg as its `pix_fmt`. An unknown format gives one error and stops the recorder. The recorder's SubViewport is never HDR, so the copy is 8-bit even when the game renders in HDR; float formats would hold linear light and need a conversion first, so they are not mapped (review of `clp-m0-capture-ffmpeg`).
+- The pixel format is read at runtime from the RD texture (RGBA or BGRA, 8-bit); BGRA is swapped to RGBA before the JPEG encoder (§4.6; until M3 it was passed to ffmpeg as its `pix_fmt`). An unknown format gives one error and stops the recorder. The recorder's SubViewport is never HDR, so the copy is 8-bit even when the game renders in HDR; float formats would hold linear light and need a conversion first, so they are not mapped (review of `clp-m0-capture-ffmpeg`).
 - Under the Compatibility renderer there is no `RenderingDevice`: the recorder disables itself with one clear warning and no errors.
 
 #### 4.2 Encoder and ring (M0)
@@ -77,6 +77,7 @@ An `AudioEffectCapture` added to the Master bus at runtime keeps 30 s of PCM (ab
   - **Audio:** each pull of the capture buffer anchors the first frame of the last mix chunk to the time of that mix plus the driver's output latency. `AudioClock` fits a line through quarter-second medians of the anchors over the clip (offset and the mixer's real rate; the Dummy driver mixes about 0.3 % slow) and maps any audio frame to the clock.
   - **Video:** stream frame k was sent at tick k (plus the ticks skipped after a long stall) of the writer's clock. The picture it carries is the previous frame's (the copy SubViewport renders before the root viewport), stamped with that frame's process time, on average `MeanContentDelay` before it was sent. So the clip's first frame showed at writer start + tick / fps − mean delay (`ClipClock.ShownAt`).
 - `SaveClip(path)` returns at once (Busy while a save runs, Unavailable while nothing is buffered); a background task writes the file and `ClipSaved(path, error)` follows on the main thread. `.mp4` gets the audio, `.ts` stays video-only, `.mp4` without audio (setting off, or nothing recorded yet) copies the video only. Frames the capture effect discards during a long freeze are kept as silence, so older audio keeps its time.
+- **Output latency is part of the timing (by design):** with Bluetooth headphones the driver reports 150–200 ms, and the clip's sound is that much later than the picture, as the player heard it (measured in `clp-m3-mjpeg-review`: +165 to +190 ms, the same before and after the MJPEG switch; on the wired output +4.5 to +12.9 ms).
 - **Known limit:** when the game adds or removes an effect on the Master bus while recording, Godot re-creates the effect instances and the capture loses frames without counting them. The `AudioClock` line fit spreads that step over the whole clip: a loss of s ms skews audio by up to ±s/2 around the change, early after it and late before it (measured 27–67 ms mean in `clp-m1-sync-check`; backlog `clp-idea-audio-gap-fill`).
 - The mux reads the `.ts` snapshot from a temp file and the audio from stdin (f32le stereo), copies the video, encodes AAC 96 kbit/s and stops at the shorter stream. ffmpeg starts each input at 0, so the audio handed over starts at the clip's first frame, with silence where none was recorded.
 
@@ -86,13 +87,13 @@ One autoload with `SaveClip()`, a `ClipSaved` signal and a hook for extra files 
 
 As built (`clp-m2-save-popup`):
 - **Autoload `Godooclip`** (class `ClipReporter`, added and removed with the plugin) owns the `ClipRecorder`. It records by itself only when `godooclip/enabled` is on (default **off**, board decision 2026-12-19), so enabling the addon costs nothing; otherwise the game calls `StartRecording()` / `StopRecording()` (for example from a debug menu), and `Report()` returns Unavailable while nothing records. The demo starts it itself. It is not a GlobalClass, so GDScript sees the autoload name; C# uses `ClipReporter.Instance`.
-- **`Report()`** cuts the clip at the call, so it ends at the trigger and not after the typing. It writes `clip.mp4` into `<report_folder>/<yyyyMMdd_HHmmss>/` (with `_2`… if the folder is taken) and opens the popup. **`SendReport(message)`** does the same without the popup. Both return Busy or Unavailable like `SaveClip`, and then leave no folder.
+- **`Report()`** cuts the clip at the call, so it ends at the trigger and not after the typing. It writes `clip.avi` (`clip.mp4` until §4.6) into `<report_folder>/<yyyyMMdd_HHmmss>/` (with `_2`… if the folder is taken) and opens the popup. **`SendReport(message)`** does the same without the popup. Both return Busy or Unavailable like `SaveClip`, and then leave no folder.
 - **Hooks:**
   - `ReportCollecting(folder)` fires before `message.txt` is written; handlers write their own files there.
   - `SetReportText(key, value)` adds a line to every `message.txt` (an empty value removes it).
   - `ReportSaved(folder, error)` fires when both are written; `PopupOpened` / `PopupClosed` tell the game about the popup, and `PauseTree` (default off) lets the popup pause the tree.
 - **A failed recorder** (`clp-m3-recorder-failure`):
-  - When ffmpeg is missing or ends, or the texture can't be used, the recorder stops by itself.
+  - When the encoder stops (an encode that throws; until §4.6: ffmpeg missing or ended), or the texture can't be used, the recorder stops by itself.
   - Its rings stay, so a report still saves the clip recorded before the failure, and `message.txt` adds `recorder: stopped (<first line of the error>)`.
   - The autoload's `IsRecording` turns false and it emits `RecordingFailed(message)`. `StartRecording()` replaces the failed recorder, but not while a report is pending.
   - Checked in nested kwin: ffmpeg killed at 12 s, a report at 15 s gave an 11 s clip with sound and the `recorder:` line.
@@ -195,7 +196,7 @@ An `EditorExportPlugin` copies ffmpeg next to the executable only for presets wi
 
 ### 5. Settings
 
-Project settings under `godooclip/`: enabled (default off: record from the start), clip size (default 854×480), fps (default 20), clip length in seconds (default 30), report folder (default `user://playtest`), record audio (default on), audio length in seconds (default −1: the whole clip; N keeps only the clip's last N s of sound, with silence before, and an audio ring of N s; 0 records none; board decision 2026-12-18, `clp-m1-audio-length`), ffmpeg path, feature tag (default `playtest`: exported builds record only with it, and only its presets get ffmpeg; M3). The defaults keep a clip small (board decision 2026-12-18, `clp-m0-clip-size`: about 45% of the size at 960×540, 30 fps, CRF 23). The recorder reads them with defaults, so it works with the plugin disabled.
+Project settings under `godooclip/`: enabled (default off: record from the start), clip size (default 854×480), fps (default 20), clip length in seconds (default 30), report folder (default `user://playtest`), JPEG quality (default 0.75, 0.1–1; §4.6), record audio (default on), audio length in seconds (default −1: the whole clip; N keeps only the clip's last N s of sound, with silence before, and an audio ring of N s; 0 records none; board decision 2026-12-18, `clp-m1-audio-length`), feature tag (default `playtest`: exported builds record only with it; M3). The ffmpeg path setting went with ffmpeg (§4.6). The clip size and fps defaults kept the H.264 clips small (board decision 2026-12-18, `clp-m0-clip-size`) and keep the MJPEG ring at about 12 MB. The recorder reads them with defaults, so it works with the plugin disabled.
 
 ---
 
