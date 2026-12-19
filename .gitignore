@@ -25,7 +25,3 @@ dist/
 
 # Reference material from the board, unclear licence: never commit (godooflip brief §6.6)
 pageflip.rar
-
-# Python bytecode (godooclip tools/tests)
-__pycache__/
-*.pyc

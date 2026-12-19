@@ -16,10 +16,10 @@ namespace Godoodads.Clip;
 /// <remarks>
 /// A SubViewport at the clip size shows the root viewport's texture, so the GPU downscales and the HUD is
 /// included. Its texture is read back asynchronously, paced by time at the fps setting, into a slot that keeps
-/// only the newest frame. <see cref="FfmpegPipe"/> sends one frame per 1/fps tick of a monotonic clock to
-/// ffmpeg's stdin (the newest frame, or the last one again), so video time follows real time, and keeps
-/// ffmpeg's MPEG-TS output in a <see cref="TsClipRing"/>. The encoder probe and the ffmpeg start run on a
-/// background task, so the game never waits for them. Under the Compatibility renderer there is no
+/// only the newest frame. <see cref="PacedEncoder"/> takes one frame per 1/fps tick of a monotonic clock on
+/// its own thread (the newest frame encoded to JPEG, or the last one again), so video time follows real
+/// time, and keeps the frames in a <see cref="JpegRing"/>; a save writes them with the audio into an
+/// <c>.avi</c> (<see cref="AviWriter"/>, brief §4.6). Under the Compatibility renderer there is no
 /// RenderingDevice and the recorder turns itself off with one warning. In an exported build without the
 /// feature tag <c>godooclip/feature_tag</c> (a release export) it starts nothing.
 /// </remarks>
@@ -28,14 +28,16 @@ public partial class ClipRecorder : Node
 {
     const int MaxReadbacksInFlight = 4;
 
-    sealed record StartResult(FfmpegPipe Pipe, ClipEncoder Encoder, string Error);
-
     /// <summary>
     /// A save started by <see cref="SaveClip"/> finished: <paramref name="error"/> is Ok, or why it failed
-    /// (ffmpeg's messages go to the error log).
+    /// (details go to the error log).
     /// </summary>
     [Signal]
     public delegate void ClipSavedEventHandler(string path, Error error);
+
+    /// <summary>The recorder stopped by itself; <paramref name="message"/> says why (also <see cref="FailureMessage"/>).</summary>
+    [Signal]
+    public delegate void RecorderFailedEventHandler(string message);
 
     const int SaveTimeoutMs = 30000;
 
@@ -46,15 +48,12 @@ public partial class ClipRecorder : Node
     string _pixFmt;
     Callable _onData;
 
-    string _ffmpegPath;
-    ClipEncoder _encoder;
-    Task<StartResult> _starting;
-    FfmpegPipe _pipe;
+    PacedEncoder _encoder;
     FrameSlot<CapturedFrame> _slot;
     // Request times of the readbacks in flight; callbacks arrive in request order.
     readonly System.Collections.Generic.Queue<double> _requestTimes = new();
     double _lastProcess = double.NaN;
-    TsClipRing _ring;
+    JpegRing _ring;
 
     AudioEffectCapture _capture;
     PcmRing _audio;
@@ -78,26 +77,32 @@ public partial class ClipRecorder : Node
     /// <summary>Seconds of audio at the end of a clip (<c>godooclip/audio_seconds</c>, capped at the clip length).</summary>
     public double AudioSeconds { get; private set; }
 
-    /// <summary>True while ffmpeg runs and frames are captured.</summary>
-    public bool IsRecording => _pipe != null && !_stopped && !_failed;
-    /// <summary>The ffmpeg encoder in use, or None.</summary>
-    public ClipEncoder Encoder => _encoder;
-    /// <summary>The rawvideo pix_fmt read from the captured texture, or null before the first frame.</summary>
+    /// <summary>
+    /// Why the recorder stopped by itself (the encoder failed, an unusable texture), or null. Once set,
+    /// the recorder stays stopped; <see cref="SaveClip"/> still saves what it recorded before.
+    /// </summary>
+    public string FailureMessage { get; private set; }
+
+    /// <summary>True while the encoder runs and frames are captured.</summary>
+    public bool IsRecording => _encoder != null && !_stopped && !_failed;
+    /// <summary>JPEG quality of the frames, from <c>godooclip/jpeg_quality</c>.</summary>
+    public double JpegQuality { get; private set; }
+    /// <summary>The captured texture's pixel layout (<c>rgba</c> or <c>bgra</c>), or null before the first frame.</summary>
     public string PixelFormat => _pixFmt;
 
     /// <summary>Seconds of video in the ring now.</summary>
     public double BufferedSeconds => _ring?.BufferedSeconds ?? 0;
-    /// <summary>Frames written to ffmpeg, fresh and repeated.</summary>
-    public long FramesSent => _pipe?.FramesSent ?? 0;
+    /// <summary>Frames added to the clip, fresh and repeated.</summary>
+    public long FramesSent => _encoder?.FramesSent ?? 0;
     /// <summary>Frames sent again because no new capture arrived in time (game below the fps setting).</summary>
-    public long FramesRepeated => _pipe?.FramesRepeated ?? 0;
+    public long FramesRepeated => _encoder?.FramesRepeated ?? 0;
     /// <summary>Frames dropped after a stall longer than the clip (the pacer's catch-up cap).</summary>
-    public long FramesSkipped => _pipe?.FramesSkipped ?? 0;
-    /// <summary>CPU seconds ffmpeg has used so far (all cores; for measurements).</summary>
-    public double FfmpegCpuSeconds => _pipe?.ProcessorTime.TotalSeconds ?? 0;
-    /// <summary>ffmpeg's peak resident memory in bytes (for measurements).</summary>
-    public long FfmpegPeakMemoryBytes => _pipe?.PeakMemoryBytes ?? 0;
-    /// <summary>Captured frames that a newer one replaced before the writer sent them.</summary>
+    public long FramesSkipped => _encoder?.FramesSkipped ?? 0;
+    /// <summary>Seconds the encoder thread has spent encoding so far (for measurements).</summary>
+    public double EncodeSeconds => _encoder?.EncodeSeconds ?? 0;
+    /// <summary>Bytes of JPEG frames held in memory.</summary>
+    public long BufferedBytes => _ring?.BufferedBytes ?? 0;
+    /// <summary>Captured frames that a newer one replaced before the encoder took them.</summary>
     public long FramesReplaced => _slot?.Replaced ?? 0;
     /// <summary>Readbacks requested.</summary>
     public long Readbacks => _readbacks;
@@ -146,22 +151,8 @@ public partial class ClipRecorder : Node
         ClipSeconds = ClipSettings.SanitizeSeconds(
             ProjectSettings.GetSetting(ClipSettings.ClipSecondsKey, ClipSettings.DefaultClipSeconds).AsDouble());
 
-        string setting = ProjectSettings.GetSetting(ClipSettings.FfmpegPathKey, ClipSettings.DefaultFfmpegPath).AsString();
-        if (setting.StartsWith("res://") || setting.StartsWith("user://"))
-            setting = ProjectSettings.GlobalizePath(setting);
-        _ffmpegPath = FfmpegArgs.Locate(setting, OS.GetExecutablePath().GetBaseDir(),
-            System.Environment.GetEnvironmentVariable("PATH"), OS.GetName() == "Windows", File.Exists,
-            out bool settingMissing);
-        if (settingMissing && _ffmpegPath != null)
-            GD.PushWarning($"godooclip: ffmpeg not found at '{setting}' ({ClipSettings.FfmpegPathKey}); " +
-                $"using '{_ffmpegPath}'.");
-        if (_ffmpegPath == null)
-        {
-            Fail(settingMissing
-                ? $"godooclip: ffmpeg not found at '{setting}' ({ClipSettings.FfmpegPathKey}), next to the executable or on PATH; not recording."
-                : "godooclip: ffmpeg was not found next to the executable or on PATH; not recording.");
-            return;
-        }
+        JpegQuality = ClipSettings.SanitizeJpegQuality(
+            ProjectSettings.GetSetting(ClipSettings.JpegQualityKey, ClipSettings.DefaultJpegQuality).AsDouble());
 
         _viewport = new SubViewport
         {
@@ -197,30 +188,17 @@ public partial class ClipRecorder : Node
         if (double.IsNaN(previousProcess)) previousProcess = _lastProcess;
         PullAudio();
 
-        if (_pipe == null)
+        if (_encoder == null)
         {
-            if (_starting == null)
-            {
-                // The texture's format is known once the viewport has a render target; start ffmpeg then.
-                TryBeginStart();
-                return;
-            }
-            if (!_starting.IsCompleted) return;
-            var result = _starting.Result;
-            _starting = null;
-            _encoder = result.Encoder;
-            if (result.Error != null)
-            {
-                Fail(result.Error);
-                return;
-            }
-            _pipe = result.Pipe;
+            // The texture's format is known once the viewport has a render target; start the encoder then.
+            TryBeginStart();
+            if (_encoder == null) return;
             _nextRequestSeconds = 0;
         }
 
-        if (_pipe.HasEnded)
+        if (_encoder.HasEnded)
         {
-            Fail("godooclip: ffmpeg stopped unexpectedly; not recording.", withStderr: true);
+            Fail($"godooclip: the JPEG encoder stopped ({_encoder.Error}); not recording.");
             return;
         }
 
@@ -249,12 +227,19 @@ public partial class ClipRecorder : Node
         _readbacks++;
     }
 
-    public override void _ExitTree() => Stop();
+    public override void _ExitTree()
+    {
+        Stop();
+        // Stop waits for a save only the first time it runs. After a failure it already ran, but a report
+        // may have started a save since then (the rings stay): wait for that one too, so the reporter's
+        // quit path sees the finished file (clp-m3-recorder-failure).
+        _saving?.Wait(SaveTimeoutMs + 2000);
+    }
 
     /// <summary>
     /// Starts saving the buffered clip to <paramref name="path"/> (res://, user:// or absolute; folders are
-    /// created) and returns at once: <c>.mp4</c> gets the video and the Master bus audio, <c>.ts</c> the video
-    /// only. <see cref="ClipSaved"/> follows on the main thread when the file is written.
+    /// created) and returns at once: an <c>.avi</c> with MJPEG video and the Master bus audio as 16-bit PCM
+    /// (brief §4.6). <see cref="ClipSaved"/> follows on the main thread when the file is written.
     /// Returns <see cref="Error.Busy"/> while another save runs, <see cref="Error.Unavailable"/> while
     /// nothing is buffered and <see cref="Error.InvalidParameter"/> for any other extension; then no signal
     /// follows.
@@ -262,7 +247,7 @@ public partial class ClipRecorder : Node
     public Error SaveClip(string path)
     {
         if (IsSaving) return Error.Busy;
-        if (_ring == null || _ring.GopCount == 0) return Error.Unavailable;
+        if (_ring == null || _ring.FrameCount == 0) return Error.Unavailable;
         string target = ProjectSettings.GlobalizePath(path);
         string dir = target.GetBaseDir();
         if (!string.IsNullOrEmpty(dir))
@@ -270,9 +255,8 @@ public partial class ClipRecorder : Node
             var mk = DirAccess.MakeDirRecursiveAbsolute(dir);
             if (mk != Error.Ok && mk != Error.AlreadyExists) return mk;
         }
-        bool mp4 = target.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase);
-        if (!mp4 && !target.EndsWith(".ts", StringComparison.OrdinalIgnoreCase)) return Error.InvalidParameter;
-        var job = new SaveJob(target, mp4, _ffmpegPath, _ring, _pipe, Fps, _audio, _audioClock);
+        if (!target.EndsWith(".avi", StringComparison.OrdinalIgnoreCase)) return Error.InvalidParameter;
+        var job = new SaveJob(target, _ring, _encoder, ClipSize, Fps, _audio, _audioClock);
         _saving = Task.Run(() =>
         {
             Error error;
@@ -302,54 +286,43 @@ public partial class ClipRecorder : Node
     }
 
     /// <summary>
-    /// One save, on a background task. It reads the rings and the pipe's timing one after another, not as an
-    /// atomic snapshot; the values it combines change by at most a frame in between.
+    /// One save, on a background task. It reads the rings and the encoder's timing one after another, not as
+    /// an atomic snapshot; the values it combines change by at most a frame in between.
     /// </summary>
-    sealed record SaveJob(string Target, bool Mp4, string Ffmpeg, TsClipRing Ring, FfmpegPipe Pipe, int Fps,
+    sealed record SaveJob(string Target, JpegRing Ring, PacedEncoder Encoder, Vector2I Size, int Fps,
         PcmRing Audio, AudioClock AudioClock)
     {
         public Error Run(out string log)
         {
             log = "";
-            var video = Ring.Snapshot(out long startPts);
-            if (video.Length == 0) return Error.Unavailable;
-            if (!Mp4)
+            var frames = Ring.Snapshot(out long first);
+            if (frames.Length == 0) return Error.Unavailable;
+            float[] audio = null;
+            if (Audio != null && AudioClock.HasAnchors && Encoder != null && !double.IsNaN(Encoder.StartSeconds))
             {
-                File.WriteAllBytes(Target, video);
-                return Error.Ok;
+                double delay = Encoder.MeanContentDelay(first, long.MaxValue);
+                if (double.IsNaN(delay)) delay = 0;
+                double start = ClipClock.ShownAt(Encoder.StartSeconds, Encoder.TickOfFrame(first), Fps, delay);
+                // From the clip's first frame on; silence where nothing was recorded (PcmRing.Read).
+                long from = AudioClock.IndexAt(start);
+                long count = Math.Max(0, Audio.TotalFrames - from);
+                audio = Audio.Read(from, (int)Math.Min(count, int.MaxValue / 2));
             }
-            string temp = Path.Combine(Path.GetTempPath(), $"godooclip-{Guid.NewGuid():N}.ts");
+            var clip = new AviClip(Size.X, Size.Y, Fps, frames, audio, Audio?.SampleRate ?? 0);
+            // Written beside the target and renamed, so a reader never sees half a file.
+            string partial = Target + ".partial";
             try
             {
-                File.WriteAllBytes(temp, video);
-                byte[] pcm = Array.Empty<byte>();
-                List<string> args;
-                double start = double.NaN;
-                if (Audio != null && AudioClock.HasAnchors && Pipe != null && !double.IsNaN(Pipe.StartSeconds))
-                {
-                    long first = ClipClock.FrameOfPts(Ring.FirstPts, startPts, Fps);
-                    double delay = Pipe.MeanContentDelay(first, long.MaxValue);
-                    if (double.IsNaN(delay)) delay = 0;
-                    start = ClipClock.ShownAt(Pipe.StartSeconds, Pipe.TickOfFrame(first), Fps, delay);
-                }
-                if (!double.IsNaN(start))
-                {
-                    long from = AudioClock.IndexAt(start);
-                    long count = Math.Max(0, Audio.TotalFrames - from);
-                    var samples = Audio.Read(from, (int)Math.Min(count, int.MaxValue / 2));
-                    pcm = System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan()).ToArray();
-                    args = FfmpegArgs.BuildMux(temp, Audio.SampleRate, Target);
-                }
-                else
-                {
-                    args = FfmpegArgs.BuildRemux(temp, Target);
-                }
-                int code = FfmpegRun.Run(Ffmpeg, args, pcm, SaveTimeoutMs, out log);
-                return code == 0 ? Error.Ok : Error.Failed;
+                using (var file = File.Create(partial))
+                    AviWriter.Write(file, clip);
+                File.Move(partial, Target, overwrite: true);
+                return Error.Ok;
             }
-            finally
+            catch (Exception e)
             {
-                try { File.Delete(temp); } catch (Exception) { }
+                log = e.Message;
+                try { File.Delete(partial); } catch (Exception) { }
+                return e is ArgumentException ? Error.InvalidData : Error.FileCantWrite;
             }
         }
     }
@@ -417,24 +390,24 @@ public partial class ClipRecorder : Node
         _frameBytes = ClipSize.X * ClipSize.Y * bpp;
 
         _slot = new FrameSlot<CapturedFrame>();
-        _ring = new TsClipRing(ClipSeconds);
-        string ffmpeg = _ffmpegPath, pixFmt = _pixFmt;
-        int width = ClipSize.X, height = ClipSize.Y, fps = Fps;
-        int maxCatchUp = Math.Max(1, (int)(Fps * ClipSeconds));
-        var slot = _slot;
-        var ring = _ring;
-        _starting = Task.Run(() =>
+        _ring = new JpegRing(ClipSeconds, Fps);
+        bool bgra = _pixFmt == "bgra";
+        int width = ClipSize.X, height = ClipSize.Y;
+        float quality = (float)JpegQuality;
+        var swapped = bgra ? new byte[_frameBytes] : null; // used by the encoder thread only
+        _encoder = new PacedEncoder(Fps, Math.Max(1, (int)(Fps * ClipSeconds)), _slot, _ring, frame =>
         {
-            var encoder = FfmpegArgs.ChooseEncoder(FfmpegPipe.ProbeEncoders(ffmpeg));
-            if (encoder == ClipEncoder.None)
-                return new StartResult(null, encoder,
-                    $"godooclip: '{ffmpeg}' has neither libopenh264 nor libx264; not recording.");
-            var pipe = new FfmpegPipe(ffmpeg, FfmpegArgs.Build(encoder, width, height, fps, pixFmt), fps,
-                maxCatchUp, slot, ring);
-            return pipe.Start(out string error)
-                ? new StartResult(pipe, encoder, null)
-                : new StartResult(null, encoder, $"godooclip: could not start ffmpeg ({error}); not recording.");
+            byte[] rgba = frame.Data;
+            if (bgra)
+            {
+                PixelFormats.BgraToRgba(rgba, swapped);
+                rgba = swapped;
+            }
+            using var image = Image.CreateFromData(width, height, false, Image.Format.Rgba8, rgba);
+            // Thread-safe: Godot's libjpeg-turbo encoder uses its own handle per call (brief §4.6).
+            return image.SaveJpgToBuffer(quality);
         });
+        _encoder.Start();
     }
 
     void OnData(byte[] data)
@@ -450,19 +423,23 @@ public partial class ClipRecorder : Node
         _slot.Put(new CapturedFrame(data, requested));
     }
 
-    /// <summary>Stops ffmpeg first, so the error can carry its complete stderr tail, then reports once.</summary>
-    void Fail(string message, bool withStderr = false)
+    /// <summary>
+    /// Stops the encoder, then reports once: an error in the log, <see cref="FailureMessage"/> and
+    /// <see cref="RecorderFailed"/>. The rings stay, so <see cref="SaveClip"/> still saves what was recorded
+    /// before. Internal for tests.
+    /// </summary>
+    internal void Fail(string message)
     {
         if (_failed) return;
         _failed = true;
-        var pipe = _pipe;
         Stop();
-        if (withStderr && pipe != null && pipe.StderrTail.Length > 0)
-            message += "\n" + pipe.StderrTail;
+        FailureMessage = message;
         GD.PushError(message);
+        // Deferred: handlers run on the main thread after this frame's work, whoever called Fail.
+        CallDeferred(GodotObject.MethodName.EmitSignal, SignalName.RecorderFailed, message);
     }
 
-    /// <summary>Waits for a pending start, then stops ffmpeg (stdin closed, 2 s grace, then killed).</summary>
+    /// <summary>Stops the audio and the encoder thread (after its current frame).</summary>
     void Stop()
     {
         if (_stopped) return;
@@ -470,14 +447,9 @@ public partial class ClipRecorder : Node
         SetProcess(false);
         StopAudio();
         // A save in progress finishes (the rings stay); give it time before the game quits. This also runs
-        // from Fail on the main thread: if ffmpeg dies during a save, the game waits for the save (normally
-        // under 1 s, at most the save timeout).
+        // from Fail on the main thread: if the encoder fails during a save, the game waits for the save
+        // (normally well under 1 s, at most the save timeout).
         _saving?.Wait(SaveTimeoutMs + 2000);
-        if (_starting != null)
-        {
-            if (_starting.Wait(10000)) _pipe ??= _starting.Result.Pipe;
-            _starting = null;
-        }
-        _pipe?.Stop();
+        _encoder?.Stop();
     }
 }

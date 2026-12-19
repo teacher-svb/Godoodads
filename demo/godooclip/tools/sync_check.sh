@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # godooclip audio/video sync check (brief godooclip §4.3, §8): runs the demo's --sync-test in an isolated
-# nested KWin, saves an .mp4 after 40 s and prints the offset of every flash/beep pair (sync_analyze.py).
+# nested KWin, saves an .avi after 40 s and prints the offset of every flash/beep pair (sync_analyze.py).
 #
 # Usage: GODOT=/path/to/godot demo/godooclip/tools/sync_check.sh [driver] [demo args...]
 #   driver  Dummy (default) or PulseAudio. PulseAudio runs with --quiet-output (Master at -80 dB: recorded at
@@ -25,5 +25,5 @@ log="$work/sync.log"
 run_demo "$log" --sync-test --quiet-output --save-after=40 --quit "$@"
 grep -h 'godooclip demo: bus churn' "$log" || true
 grep -h 'saved at' "$log" || { echo "no save"; grep -E 'ERROR|godooclip' "$log" | head -5; exit 1; }
-clip=$(grep -ho -- 'saved at .* -> [^:]*\.mp4' "$log" | tail -1 | sed 's/.*-> //')
+clip=$(grep -ho -- 'saved at .* -> [^:]*\.avi' "$log" | tail -1 | sed 's/.*-> //')
 python3 "$tools/sync_analyze.py" "$clip"

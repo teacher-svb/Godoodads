@@ -62,7 +62,40 @@ public class ClipReportTests
 
 public class ClipReportFlowTests
 {
-    const string Folder = "user://playtest/a", Clip = "user://playtest/a/clip.mp4";
+    const string Folder = "user://playtest/a", Clip = "user://playtest/a/clip.avi";
+
+    // clp-m3-recorder-failure: a report after the recorder stopped by itself names the failure.
+    [Fact]
+    public void TheRecorderFailureTravelsWithTheReport()
+    {
+        var flow = new ReportFlow();
+        flow.Begin(Folder, Clip, null, "godooclip: the JPEG encoder stopped (IOException: disk full); not recording.\nsecond line");
+        flow.OnMessage("froze");
+        var done = flow.OnClipSaved(Clip, Godot.Error.Ok);
+        Assert.Equal("godooclip: the JPEG encoder stopped (IOException: disk full); not recording.\nsecond line", done.RecorderFailure);
+
+        flow.Begin(Folder, Clip, "quit early", "failed");
+        Assert.Equal("failed", flow.Abandon().RecorderFailure);   // the quit path keeps it too
+
+        flow.Begin(Folder, Clip, "fine");
+        Assert.Null(flow.OnClipSaved(Clip, Godot.Error.Ok).RecorderFailure);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("  ", null)]
+    [InlineData("encoder stopped", "stopped (encoder stopped)")]
+    [InlineData("first line\r\nstderr: broken pipe", "stopped (first line)")]
+    [InlineData("  padded \nmore", "stopped (padded)")]
+    public void RecorderFieldNamesTheFirstLine(string failure, string expected) =>
+        Assert.Equal(expected, ReportFlow.RecorderField(failure));
+
+    [Fact]
+    public void RecorderFieldIsCut()
+    {
+        string field = ReportFlow.RecorderField(new string('x', 500));
+        Assert.Equal($"stopped ({new string('x', ReportFlow.MaxRecorderFieldLength - 1)}…)", field);
+    }
 
     [Fact]
     public void MessageFirstThenClip()
@@ -89,7 +122,7 @@ public class ClipReportFlowTests
         var done = flow.OnMessage(null);
         Assert.Equal("", done.Message);
         Assert.Equal(Godot.Error.Timeout, done.ClipError);
-        Assert.Equal("failed (Timeout)", ReportFlow.ClipField(done, "clip.mp4", true));
+        Assert.Equal("failed (Timeout)", ReportFlow.ClipField(done, "clip.avi", true));
         Assert.True(flow.Begin(Folder, Clip, "given")); // the next report can start
         Assert.NotNull(flow.OnClipSaved(Clip, Godot.Error.Ok)); // message given at the start: done at once
     }
@@ -106,8 +139,8 @@ public class ClipReportFlowTests
         flow.OnMessage("crash on load");
         var left = flow.Abandon();
         Assert.Equal(new ReportFlow.Finished(Folder, "crash on load", Godot.Error.Ok, false), left);
-        Assert.Equal("clip.mp4 (finished while the game quit)", ReportFlow.ClipField(left, "clip.mp4", true));
-        Assert.Equal("missing (the game quit while saving)", ReportFlow.ClipField(left, "clip.mp4", false));
-        Assert.Equal("clip.mp4", ReportFlow.ClipField(left with { ClipKnown = true }, "clip.mp4", true));
+        Assert.Equal("clip.avi (finished while the game quit)", ReportFlow.ClipField(left, "clip.avi", true));
+        Assert.Equal("missing (the game quit while saving)", ReportFlow.ClipField(left, "clip.avi", false));
+        Assert.Equal("clip.avi", ReportFlow.ClipField(left with { ClipKnown = true }, "clip.avi", true));
     }
 }

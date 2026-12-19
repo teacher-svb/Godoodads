@@ -11,9 +11,14 @@ public sealed class ReportFlow
 {
     /// <summary>A report ready to write. <paramref name="ClipKnown"/> is false when it was abandoned before the
     /// clip's save reported back (the game quit).</summary>
-    public sealed record Finished(string Folder, string Message, Error ClipError, bool ClipKnown);
+    /// <param name="RecorderFailure">Why the recorder had stopped by itself when the report began, or null.</param>
+    public sealed record Finished(string Folder, string Message, Error ClipError, bool ClipKnown,
+        string RecorderFailure = null);
 
-    string _folder, _clipPath, _message;
+    /// <summary>The longest <see cref="RecorderField"/> text, so one line stays readable.</summary>
+    public const int MaxRecorderFieldLength = 200;
+
+    string _folder, _clipPath, _message, _recorderFailure;
     bool _clipDone;
     Error _clipError;
 
@@ -25,9 +30,10 @@ public sealed class ReportFlow
 
     /// <summary>Starts a report; <paramref name="message"/> null means it follows from the popup. False while
     /// another report is pending.</summary>
-    public bool Begin(string folder, string clipPath, string message)
+    public bool Begin(string folder, string clipPath, string message, string recorderFailure = null)
     {
         if (IsPending) return false;
+        _recorderFailure = recorderFailure;
         _folder = folder;
         _clipPath = clipPath;
         _message = message;
@@ -60,7 +66,7 @@ public sealed class ReportFlow
     public Finished Abandon()
     {
         if (!IsPending) return null;
-        var finished = _message == null ? null : new Finished(_folder, _message, _clipError, _clipDone);
+        var finished = _message == null ? null : new Finished(_folder, _message, _clipError, _clipDone, _recorderFailure);
         _folder = null;
         return finished;
     }
@@ -73,10 +79,22 @@ public sealed class ReportFlow
         return report.ClipError == Error.Ok ? clipFileName : $"failed ({report.ClipError})";
     }
 
+    /// <summary>
+    /// The <c>recorder</c> line of <c>message.txt</c>: null (no line) while the recorder ran, else
+    /// "stopped (…)" with the failure's first line, cut at <see cref="MaxRecorderFieldLength"/> characters.
+    /// </summary>
+    public static string RecorderField(string failure)
+    {
+        if (string.IsNullOrWhiteSpace(failure)) return null;
+        string line = failure.Replace("\r\n", "\n").Split('\n')[0].Trim();
+        if (line.Length > MaxRecorderFieldLength) line = line[..(MaxRecorderFieldLength - 1)] + "…";
+        return $"stopped ({line})";
+    }
+
     Finished TryFinish()
     {
         if (!_clipDone || _message == null) return null;
-        var finished = new Finished(_folder, _message, _clipError, true);
+        var finished = new Finished(_folder, _message, _clipError, true, _recorderFailure);
         _folder = null;
         return finished;
     }

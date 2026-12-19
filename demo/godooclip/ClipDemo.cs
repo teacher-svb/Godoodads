@@ -59,7 +59,7 @@ public partial class ClipDemo : Node3D
     double _renderCpuMsSum, _renderGpuMsSum;
     int[] _gcAtStart;
     TimeSpan _gcPauseAtStart;
-    double _ffmpegCpuAtStart;
+    double _encodeAtStart;
 
     public override void _Ready()
     {
@@ -98,7 +98,7 @@ public partial class ClipDemo : Node3D
             else if (arg.StartsWith("--load=")) AddLoad(arg["--load=".Length..].ToInt());
             else if (arg == "--no-recorder")
             {
-                // Never started (the baseline of brief §8): no capture, no ffmpeg.
+                // Never started (the baseline of brief §8): no capture, no encoder.
                 Recorder = null;
             }
             else if (arg.StartsWith("--measure="))
@@ -169,7 +169,7 @@ public partial class ClipDemo : Node3D
 
         var r = Recorder;
         StatsLabel.Text = r == null ? "recorder off" :
-            $"recording {r.IsRecording}  {r.Encoder} {r.PixelFormat}  {r.ClipSize.X}x{r.ClipSize.Y}@{r.Fps}\n" +
+            $"recording {r.IsRecording}  JPEG q{r.JpegQuality:0.00} {r.PixelFormat}  {r.ClipSize.X}x{r.ClipSize.Y}@{r.Fps}\n" +
             $"buffered {r.BufferedSeconds:0.0} s  sent {r.FramesSent}  repeated {r.FramesRepeated}  " +
             $"replaced {r.FramesReplaced}  skipped {r.FramesSkipped}\n" +
             $"readbacks {r.Readbacks} dropped {r.ReadbacksDropped}  request {r.MeanRequestMs:0.000} ms  " +
@@ -203,7 +203,7 @@ public partial class ClipDemo : Node3D
         {
             _gcAtStart = new[] { GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2) };
             _gcPauseAtStart = GC.GetTotalPauseDuration();
-            _ffmpegCpuAtStart = Recorder?.FfmpegCpuSeconds ?? 0;
+            _encodeAtStart = Recorder?.EncodeSeconds ?? 0;
             return; // the first frame's interval started before the window
         }
         if (seconds < _measureTo)
@@ -220,17 +220,17 @@ public partial class ClipDemo : Node3D
         _frameMs.Sort();
         double P(double q) => _frameMs[Math.Min(n - 1, (int)Math.Floor(q * (n - 1) + 0.5))];
         var r = Recorder;
-        double ffmpegCpu = r == null ? 0 : (r.FfmpegCpuSeconds - _ffmpegCpuAtStart) / window;
+        double encoderCores = r == null ? 0 : (r.EncodeSeconds - _encodeAtStart) / window;
         var inv = CultureInfo.InvariantCulture;
         GD.Print(string.Format(inv,
             "godooclip measure: recorder={0} load={1} frames={2} median={3:0.00} p95={4:0.00} p99={5:0.00} max={6:0.00} " +
             "render_cpu={7:0.00} render_gpu={8:0.00} gc0={9} gc1={10} gc2={11} gc_pause_ms={12:0.0} " +
-            "ffmpeg_cores={13:0.000} ffmpeg_peak_mb={14:0} sent={15} repeated={16} replaced={17} dropped={18} request_ms={19:0.000}",
+            "encoder_cores={13:0.000} buffered_mb={14:0.0} sent={15} repeated={16} replaced={17} dropped={18} request_ms={19:0.000}",
             r != null, _cubes.Count, n, P(0.5), P(0.95), P(0.99), _frameMs[n - 1],
             _renderCpuMsSum / n, _renderGpuMsSum / n,
             GC.CollectionCount(0) - _gcAtStart[0], GC.CollectionCount(1) - _gcAtStart[1],
             GC.CollectionCount(2) - _gcAtStart[2], (GC.GetTotalPauseDuration() - _gcPauseAtStart).TotalMilliseconds,
-            ffmpegCpu, (r?.FfmpegPeakMemoryBytes ?? 0) / 1048576.0,
+            encoderCores, (r?.BufferedBytes ?? 0) / 1048576.0,
             r?.FramesSent ?? 0, r?.FramesRepeated ?? 0, r?.FramesReplaced ?? 0, r?.ReadbacksDropped ?? 0,
             r?.MeanRequestMs ?? 0));
         _measureFrom = -1;
@@ -249,7 +249,7 @@ public partial class ClipDemo : Node3D
     void Save()
     {
         if (Recorder == null) return;
-        string path = $"user://clips/clip_{DateTime.Now:yyyyMMdd_HHmmss}.mp4";
+        string path = $"user://clips/clip_{DateTime.Now:yyyyMMdd_HHmmss}.avi";
         var err = Recorder.SaveClip(path);
         _ownSavePath = err == Error.Ok ? path : null;
         double seconds = (Time.GetTicksUsec() - _startUsec) / 1e6;

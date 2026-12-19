@@ -12,17 +12,16 @@ public static class ClipSettings
     public const string ClipSizeKey = "godooclip/clip_size";
     public const string FpsKey = "godooclip/fps";
     public const string ClipSecondsKey = "godooclip/clip_seconds";
-    public const string FfmpegPathKey = "godooclip/ffmpeg_path";
     public const string RecordAudioKey = "godooclip/record_audio";
     public const string AudioSecondsKey = "godooclip/audio_seconds";
     public const string ReportFolderKey = "godooclip/report_folder";
     public const string EnabledKey = "godooclip/enabled";
     public const string FeatureTagKey = "godooclip/feature_tag";
+    public const string JpegQualityKey = "godooclip/jpeg_quality";
 
     public static readonly Vector2I DefaultClipSize = new(854, 480);
     public const int DefaultFps = 20;
     public const double DefaultClipSeconds = 30;
-    public const string DefaultFfmpegPath = "";
     public const bool DefaultRecordAudio = true;
     /// <summary>Negative: the audio covers the whole clip.</summary>
     public const double DefaultAudioSeconds = -1;
@@ -33,10 +32,14 @@ public static class ClipSettings
     /// </summary>
     public const bool DefaultEnabled = false;
     /// <summary>
-    /// Exported builds record only with this feature tag, and only export presets with it get ffmpeg
-    /// (brief godooclip §4.5). Editor runs always may record.
+    /// Exported builds record only with this feature tag (brief godooclip §4.5). Editor runs always may
+    /// record.
     /// </summary>
     public const string DefaultFeatureTag = "playtest";
+
+    /// <summary>JPEG quality of the clip frames (brief §4.6: 0.75 keeps small HUD text readable, ~13.5 MB per 30 s).</summary>
+    public const double DefaultJpegQuality = 0.75;
+    public const double MinJpegQuality = 0.1, MaxJpegQuality = 1.0;
 
     public const int MinSide = 16;
     public const int MaxSide = 4096;
@@ -44,7 +47,8 @@ public static class ClipSettings
     public const int MaxFps = 120;
 
     /// <summary>
-    /// H.264 in yuv420p needs even sides, so odd sizes are rounded down; sides are clamped to
+    /// Odd sizes are rounded down to even sides, so the JPEG's 4:2:0 chroma covers whole pixel pairs (a
+    /// rule from the H.264 era, kept because it costs nothing); sides are clamped to
     /// [<see cref="MinSide"/>, <see cref="MaxSide"/>].
     /// </summary>
     public static Vector2I SanitizeSize(Vector2I size) =>
@@ -64,8 +68,8 @@ public static class ClipSettings
         double.IsNaN(audioSeconds) || audioSeconds < 0 ? clipSeconds : Math.Min(audioSeconds, clipSeconds);
 
     /// <summary>
-    /// Seconds the audio ring holds: the clip plus 2 s of slack (the video ring can hold up to one GOP more)
-    /// for whole-clip audio, else exactly the audio kept, so only the clip's last seconds are audible.
+    /// Seconds the audio ring holds: the clip plus 2 s of slack for whole-clip audio (the clip's first frame
+    /// showed a content delay before its tick, and a save reads a moment after the cut), else exactly the audio kept, so only the clip's last seconds are audible.
     /// </summary>
     public static double AudioRingSeconds(double audioSeconds, double clipSeconds) =>
         audioSeconds >= clipSeconds ? clipSeconds + 2 : audioSeconds;
@@ -82,6 +86,10 @@ public static class ClipSettings
         while (end > keep && folder[end - 1] == '/') end--;
         return folder[..end];
     }
+
+    /// <summary>The JPEG quality, clamped to 0.1–1; not a finite number gives the default.</summary>
+    public static double SanitizeJpegQuality(double quality) =>
+        double.IsFinite(quality) ? Math.Clamp(quality, MinJpegQuality, MaxJpegQuality) : DefaultJpegQuality;
 
     /// <summary>The feature tag, trimmed; empty or blank gives the default.</summary>
     public static string SanitizeFeatureTag(string tag) =>

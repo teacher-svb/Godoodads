@@ -6,7 +6,7 @@ assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T22:05:02.000Z"
-modified: "2026-12-18T23:00:16.000Z"
+modified: "2026-12-18T23:25:31.000Z"
 completedAt: null
 labels: ["v1.0.0", "m3", "distribution", "infra"]
 order: "c62"
@@ -131,3 +131,14 @@ Measure the size, the encode CPU and the startup time against the BtbN build.
 **Board decisions (2026-12-19):**
 - Keep bundling ffmpeg: testers install nothing.
 - Keep the PATH fallback after the setting and the copy next to the executable.
+
+## Published (2026-12-19)
+- **Merge:** `godooclip-m0` was merged into `main` on board request (merge commit `5ffa73e`, after updating `main` from `origin/main`). `main` itself is not pushed.
+- **Tag:** `godooclip-ffmpeg-9.1-1` is on `5ffa73e` and was pushed to origin, then mirrored to GitHub.
+- **Workflow** *Build godooclip ffmpeg* (run 50406558010): **success**.
+  - "Check the archives against fetch_ffmpeg.py's pins" passed, so the CI archives match the local builds byte for byte.
+  - Release "godooclip ffmpeg 9.1-1": linux64 1.97 MB, win64 1.99 MB, SHA256SUMS. The latest release is still `godooflip-v1.0.2`.
+- **Plain `fetch_ffmpeg.py` from the release:** both platforms installed, and the Linux binary is identical to the local build.
+
+## Superseded (2026-12-19)
+The board chose its own MJPEG `.avi` without ffmpeg, because the GitHub ffmpeg release was taken down over hosting concerns. `clp-m3-remove-ffmpeg-2026-12-19` removes this work, except the feature-tag gate. The Windows check is no longer needed.

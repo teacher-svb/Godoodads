@@ -7,7 +7,7 @@ namespace Godoodads.Clip;
 
 /// <summary>
 /// The autoload <c>Godooclip</c> (brief godooclip §4.4): owns the <see cref="ClipRecorder"/> and turns a
-/// trigger into a report folder <c>&lt;report_folder&gt;/&lt;yyyyMMdd_HHmmss&gt;/</c> holding <c>clip.mp4</c>,
+/// trigger into a report folder <c>&lt;report_folder&gt;/&lt;yyyyMMdd_HHmmss&gt;/</c> holding <c>clip.avi</c>,
 /// <c>message.txt</c> and any files the game adds.
 /// </summary>
 /// <remarks>
@@ -29,7 +29,7 @@ namespace Godoodads.Clip;
 public partial class ClipReporter : Node
 {
     public const string AutoloadName = "Godooclip";
-    public const string ClipFileName = "clip.mp4";
+    public const string ClipFileName = "clip.avi";
     public const string MessageFileName = "message.txt";
 
     /// <summary>A report folder was created; write extra files into it now (<c>message.txt</c> follows).</summary>
@@ -39,6 +39,13 @@ public partial class ClipReporter : Node
     /// <summary>A report is complete: <paramref name="error"/> is Ok, or the clip's or the text's error.</summary>
     [Signal]
     public delegate void ReportSavedEventHandler(string folder, Error error);
+
+    /// <summary>
+    /// The recorder stopped by itself (the encoder failed); <paramref name="message"/> says why.
+    /// <see cref="IsRecording"/> is false from now on; <see cref="StartRecording"/> starts a new recorder.
+    /// </summary>
+    [Signal]
+    public delegate void RecordingFailedEventHandler(string message);
 
     [Signal]
     public delegate void PopupOpenedEventHandler();
@@ -54,7 +61,8 @@ public partial class ClipReporter : Node
     /// <summary>The autoload, or null when it is not in the tree.</summary>
     public static ClipReporter Instance { get; private set; }
 
-    /// <summary>The running recorder, or null while not recording.</summary>
+    /// <summary>The recorder, or null while not recording. After a failure it stays until <see cref="StartRecording"/>
+    /// or <see cref="StopRecording"/>, so a report can still save what it recorded before.</summary>
     public ClipRecorder Recorder { get; private set; }
 
     /// <summary>The default popup (created on the first <see cref="Report"/>).</summary>
@@ -82,26 +90,36 @@ public partial class ClipReporter : Node
             StartRecording();
     }
 
-    /// <summary>True while a recorder runs (from <c>godooclip/enabled</c> or <see cref="StartRecording"/>).</summary>
-    public bool IsRecording => Recorder != null;
+    /// <summary>
+    /// True while a recorder runs (from <c>godooclip/enabled</c> or <see cref="StartRecording"/>) and has not
+    /// failed (<see cref="RecordingFailed"/>).
+    /// </summary>
+    public bool IsRecording => Recorder != null && Recorder.FailureMessage == null;
 
     /// <summary>
     /// Starts recording (a new <see cref="ClipRecorder"/>; the ring starts empty). Nothing happens when it
-    /// already records, or in an exported build without the feature tag. Under Compatibility the recorder turns itself off with its warning.
+    /// already records, or in an exported build without the feature tag. After a failure it replaces the
+    /// failed recorder (dropping what that one still held), except while a report is in progress, which
+    /// still saves from it. Under Compatibility the recorder turns itself off with its warning.
     /// </summary>
     public void StartRecording()
     {
-        if (Recorder != null) return;
+        if (Recorder != null)
+        {
+            if (Recorder.FailureMessage == null || _flow.IsPending) return;
+            StopRecording();
+        }
         // An exported build without the feature tag (a release export) records nothing (brief §4.5).
         string tag = ProjectSettings.GetSetting(ClipSettings.FeatureTagKey, ClipSettings.DefaultFeatureTag).AsString();
         if (!ExportChoice.MayRecord(OS.HasFeature("editor"), tag, OS.HasFeature)) return;
         Recorder = new ClipRecorder { Name = "ClipRecorder" };
         Recorder.ClipSaved += OnClipSaved;
+        Recorder.RecorderFailed += OnRecorderFailed;
         AddChild(Recorder);
     }
 
     /// <summary>
-    /// Stops recording: ffmpeg ends and the buffered clip is dropped. Returns Busy while a report is in
+    /// Stops recording: the encoder ends and the buffered clip is dropped. Returns Busy while a report is in
     /// progress (its clip is still being saved), else Ok.
     /// </summary>
     public Error StopRecording()
@@ -110,7 +128,7 @@ public partial class ClipReporter : Node
         if (Recorder == null) return Error.Ok;
         var recorder = Recorder;
         Recorder = null;
-        RemoveChild(recorder); // _ExitTree stops ffmpeg (and waits for a save of its own)
+        RemoveChild(recorder); // _ExitTree stops the encoder (and waits for a save of its own)
         recorder.QueueFree();
         return Error.Ok;
     }
@@ -163,7 +181,7 @@ public partial class ClipReporter : Node
             DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(folder)); // in case it was made; fails when not
             return err;
         }
-        _flow.Begin(folder, clip, message);
+        _flow.Begin(folder, clip, message, Recorder.FailureMessage);
         if (message == null) OpenPopup();
         return Error.Ok;
     }
@@ -203,6 +221,11 @@ public partial class ClipReporter : Node
         Finish(_flow.OnMessage(message));
     }
 
+    void OnRecorderFailed(string message)
+    {
+        EmitSignal(SignalName.RecordingFailed, message);
+    }
+
     void OnClipSaved(string path, Error error)
     {
         if (!_flow.IsPending || path != _flow.ClipPath) return;
@@ -231,6 +254,7 @@ public partial class ClipReporter : Node
             new("os", OS.GetName() == "Linux" ? $"Linux, {OS.GetDistributionName()}" : $"{OS.GetName()} {OS.GetVersionAlias()}"),
             new("godot", Engine.GetVersionInfo()["string"].AsString()),
             new("clip", ReportFlow.ClipField(report, ClipFileName, System.IO.File.Exists(clip))),
+            new("recorder", ReportFlow.RecorderField(report.RecorderFailure)),
         };
         fields.RemoveAll(f => string.IsNullOrEmpty(f.Value));
         fields.AddRange(_texts);

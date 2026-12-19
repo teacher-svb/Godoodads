@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """godooclip sync check (brief godooclip §4.3, §8): audio/video offsets in a clip of the demo's --sync-test.
 
-Usage: sync_analyze.py clip.mp4
+Usage: sync_analyze.py clip.avi
 
 The demo shows a white full-screen flash and starts a 1 kHz beep in the same frame every 1.5 s. This finds
 the flash onsets (the first frame whose mean luma jumps) and the beep onsets (the first sample above a
