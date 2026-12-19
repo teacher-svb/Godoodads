@@ -1,13 +1,13 @@
 ---
 id: "dgn-1-3-1-doorway-socket-2026-11-24"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godoodungeon"
 dueDate: null
 created: "2026-11-24T18:00:00.000Z"
-modified: "2026-11-24T19:00:00.000Z"
-completedAt: null
+modified: "2026-12-19T00:56:35.000Z"
+completedAt: "2026-12-19T00:56:35.000Z"
 labels: ["v1.3.1", "core", "resources"]
 order: "eE"
 ---
@@ -35,3 +35,5 @@ Corridors use one Path Socket from door to door. Users want corridors built from
 - Tests: new `tests/Core.Tests/DungeonDoorwaySocketTests.cs` (13 tests). Without a doorway socket the high-weight pitfall straight does stand outside doors; with Doorway Socket `corridor` it never does over 20 seeds, still appears elsewhere, and every dungeon stays connected. An empty doorway socket gives the same solved cells as before. Core 566/566, engine 156/156, headless editor load without errors.
 - Docs: README settings table, CHANGELOG 1.3.1, brief §14.1, root README and CLAUDE.md; `plugin.cfg` 1.3.1.
 - **Not verified:** the inspector in the editor (placeholder text, the new row below Path Socket) and a real tile set such as the Edugame corridors. The dialog has no tooltips, so the README and the placeholders carry the help text; the placeholder only shows while a field is empty.
+
+**Approved by the board 2026-12-19** and moved to done.

@@ -1,13 +1,13 @@
 ---
 id: "clp-m3-export-ffmpeg-2026-12-18"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T16:30:00.000Z"
-modified: "2026-12-18T23:25:31.000Z"
-completedAt: null
+modified: "2026-12-19T00:50:29.000Z"
+completedAt: "2026-12-19T00:50:29.000Z"
 labels: ["v1.0.0", "m3", "editor", "distribution"]
 order: "c6"
 ---
@@ -94,3 +94,5 @@ After the fixes: Core **744**, gdUnit4 `~Clip` **11**, script tests **6**, build
 
 ## Superseded (2026-12-19)
 The board chose its own MJPEG `.avi` without ffmpeg, because the GitHub ffmpeg release was taken down over hosting concerns. `clp-m3-remove-ffmpeg-2026-12-19` removes this work, except the feature-tag gate. The Windows check is no longer needed.
+
+**Closed 2026-12-19 (board):** superseded. godooclip 1.0.0 shipped without ffmpeg (`clp-m3-remove-ffmpeg`, tag `godooclip-v1.0.0`); the work here stays in git history.

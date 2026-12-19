@@ -1,3 +1,5 @@
+#if TOOLS
+// Uses the editor-only preview (Godoodads.Common.Wfc.Editor), which export builds leave out.
 namespace Godoodads.Tests.Wave;
 
 using System.Reflection;
@@ -86,3 +88,4 @@ public class WfcPreviewMeasureTests
         AssertThat(text).NotContains("measured share");
     }
 }
+#endif
