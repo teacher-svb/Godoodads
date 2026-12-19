@@ -1,13 +1,13 @@
 ---
 id: "flp-m5-release-2026-12-02"
-status: "review"
+status: "done"
 priority: "medium"
 assignee: "claude"
 epic: "godooflip"
 dueDate: null
 created: "2026-12-02T13:41:07.000Z"
-modified: "2026-12-02T13:46:04.000Z"
-completedAt: null
+modified: "2026-12-19T00:56:35.000Z"
+completedAt: "2026-12-19T00:56:35.000Z"
 labels: ["v1.0.0", "m5", "release", "review"]
 order: "f4"
 ---
@@ -23,3 +23,5 @@ Board review of the release. The board merges PR #36 and approves; then the tag 
 ## Done in M5
 - Acceptance pass against §8 (one gap filled: the no-wasted-redraws test). README with screenshots, CHANGELOG 1.0.0, version 1.0.0, repo docs.
 - The release dry run found a packaging bug that would have failed the workflow (shared gizmo needing the WFC solver); fixed in `tools/package_addon.sh` (card gdd-package-wfc-dependents); smoke test passes.
+
+**Approved by the board 2026-12-19** and moved to done.
