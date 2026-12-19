@@ -1,8 +1,8 @@
 # godooclip
 
-Playtest builds that keep the last ~30 seconds of gameplay in memory. When a tester presses a key, the clip is saved with its sound, and a small popup asks what happened. You get a folder with `clip.mp4` and `message.txt`, ready to attach to a bug report.
+Playtest builds that keep the last ~30 seconds of gameplay in memory. When a tester presses a key, the clip is saved with its sound, and a small popup asks what happened. You get a folder with `clip.avi` and `message.txt`, ready to attach to a bug report.
 
-godooclip is a **runtime** addon: the `Godooclip` autoload ships in your game. A bundled ffmpeg program encodes the video, and it is copied only into exports with the `playtest` feature tag. A release export holds no ffmpeg and records nothing.
+godooclip is a **runtime** addon: the `Godooclip` autoload ships in your game. The game encodes the clip itself, as JPEG frames with Godot's own encoder, on a thread of its own. It records only in exports with the `playtest` feature tag; a release export records nothing.
 
 **Requirements:**
 - Godot 4.7 or later, the **.NET** edition, and the [.NET SDK](https://dotnet.microsoft.com/download) 8.0 or later.
@@ -45,7 +45,7 @@ From GDScript, use the autoload name, with the C# method names: `Godooclip.Repor
 ### The report folder
 
 Each report gets its own folder: `user://playtest/<yyyyMMdd_HHmmss>/`. It holds:
-- `clip.mp4`: H.264 video and AAC sound.
+- `clip.avi`: MJPEG video and 16-bit PCM sound. VLC plays it.
 - `message.txt`: the tester's message, then the time, project, version, OS and Godot version.
 
 ### API
@@ -55,7 +55,7 @@ Each report gets its own folder: `user://playtest/<yyyyMMdd_HHmmss>/`. It holds:
 | Member | What it does |
 |---|---|
 | `StartRecording()`, `StopRecording()` | Start or stop the recorder. `StopRecording` returns Busy while a report is still saving. |
-| `IsRecording`, `IsReporting` | State. `IsRecording` turns false when the recorder fails (for example when ffmpeg ends). |
+| `IsRecording`, `IsReporting` | State. `IsRecording` turns false when the recorder fails (for example when the encoder stops). |
 | `Report()` | Save the clip and open the popup. Returns Unavailable while nothing records, Busy during a report. |
 | `SendReport(message)` | Save the clip with your own message, without the popup (for your own UI). |
 | `SetReportText(key, value)` | Add a `key: value` line to every `message.txt` (level, player position, build). An empty value removes it. |
@@ -86,6 +86,7 @@ All settings are under *Project Settings → Godooclip*:
 | Record Audio | on | The Master bus. |
 | Audio Seconds | −1 | −1: sound for the whole clip. N: only the last N seconds have sound. 0: no sound. |
 | Report Folder | `user://playtest` | |
+| Jpeg Quality | 0.75 | 0.1–1. Higher is sharper and bigger: about 11, 13.5 and 18 MB per 30 s at 0.6, 0.75 and 0.9. |
 | Ffmpeg Path | empty | Empty: next to the executable, then PATH. |
 | Feature Tag | `playtest` | Exports with this tag get ffmpeg and record. |
 
@@ -122,8 +123,9 @@ All settings are under *Project Settings → Godooclip*:
 
 ## Good to know
 
-- **Cost:** about 0.05 ms per frame on the game's side. ffmpeg runs as its own process, on its own CPU core. A 30 s clip at the default settings is about 3 MB.
-- **Saving:** the clip is saved in the background, in about 0.1 s.
+- **Cost:** about 0.1 ms per frame on the game's main thread. The JPEG encoder thread uses about 0.07 of a CPU core.
+- **Memory and size:** the last 30 s take about 12 MB in memory. A 30 s clip at the default settings is about 18 MB: 12–13 MB of picture and 5 MB of sound.
+- **Saving:** the clip is saved in the background, in well under 0.1 s.
 - **Compatibility renderer:** recording turns itself off there, with a warning.
 - **Master bus effects:** changing an effect on the Master bus while recording can shift the later sound by a few tens of milliseconds.
 - **A crash loses the clip:** it is kept only in memory.

@@ -174,7 +174,7 @@ public class ClipReportTests
         Tree.Root.RemoveChild(reporter);
     }
 
-    // clp-m3-recorder-failure: a recorder that stops by itself (ffmpeg died) turns IsRecording off, says
+    // clp-m3-recorder-failure: a recorder that stops by itself (its encoder failed) turns IsRecording off, says
     // why, and StartRecording() replaces it. Headless runs have no renderer, so Fail is called directly.
     [TestCase]
     public async Task AFailedRecorderIsReportedAndReplaced()
@@ -188,11 +188,11 @@ public class ClipReportTests
         var failed = reporter.Recorder;
         AssertThat(reporter.IsRecording).IsTrue();
 
-        failed.Fail("godooclip: ffmpeg stopped unexpectedly; not recording.");
+        failed.Fail("godooclip: the JPEG encoder stopped (x); not recording.");
         AssertThat(reporter.IsRecording).IsFalse();
-        AssertThat(failed.FailureMessage).IsEqual("godooclip: ffmpeg stopped unexpectedly; not recording.");
+        AssertThat(failed.FailureMessage).IsEqual("godooclip: the JPEG encoder stopped (x); not recording.");
         await Frame(); // the signal is deferred
-        AssertThat(failures).ContainsExactly("godooclip: ffmpeg stopped unexpectedly; not recording.");
+        AssertThat(failures).ContainsExactly("godooclip: the JPEG encoder stopped (x); not recording.");
         AssertThat(reporter.Recorder).IsSame(failed);          // kept: a report could still save its clip
         AssertThat(reporter.Report()).IsEqual(Error.Unavailable); // its ring is empty here: nothing to save
 

@@ -28,6 +28,20 @@ public class ClipJpegRingTests
     {
         Assert.Equal(30, new JpegRing(1.5, 20).CapacityFrames);
         Assert.Equal(31, new JpegRing(1.51, 20).CapacityFrames);
+        Assert.Equal(7, new JpegRing(0.7, 10).CapacityFrames);   // 0.7 × 10 is 6.999… in floating point
+    }
+
+    [Fact]
+    public void TheNewestArrayAppendedAgainCountsOnce()
+    {
+        var ring = new JpegRing(0.5, 4);                 // 2 frames
+        var a = Jpeg(1, 100);
+        ring.Append(0, a);
+        ring.Append(1, a);
+        Assert.Equal(100, ring.BufferedBytes);
+        ring.Append(2, Jpeg(2, 30));
+        ring.Append(3, Jpeg(3, 7));
+        Assert.Equal(37, ring.BufferedBytes);
     }
 
     [Fact]

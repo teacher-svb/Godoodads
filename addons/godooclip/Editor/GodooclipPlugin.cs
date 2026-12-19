@@ -30,6 +30,8 @@ public partial class GodooclipPlugin : EditorPlugin
             PropertyHint.Range, "-1,300,0.5,suffix:s");
         Register(ClipSettings.ReportFolderKey, ClipSettings.DefaultReportFolder, Variant.Type.String,
             PropertyHint.None, "");
+        Register(ClipSettings.JpegQualityKey, ClipSettings.DefaultJpegQuality, Variant.Type.Float,
+            PropertyHint.Range, "0.1,1,0.05"); // literal: a culture-formatted double could read "0,1"
         Register(ClipSettings.FfmpegPathKey, ClipSettings.DefaultFfmpegPath, Variant.Type.String,
             PropertyHint.GlobalFile, "");
         // Exported builds record only with this feature tag, and only its presets get ffmpeg (§4.5).

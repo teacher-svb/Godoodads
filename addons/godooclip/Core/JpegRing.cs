@@ -33,7 +33,8 @@ public sealed class JpegRing
         LengthSeconds = lengthSeconds;
         Fps = fps;
         MaxBytes = maxBytes;
-        CapacityFrames = (int)Math.Ceiling(lengthSeconds * fps);
+        // The small margin keeps 0.7 s × 10 fps (6.999…) from rounding up to 8 frames.
+        CapacityFrames = (int)Math.Ceiling(lengthSeconds * fps - 1e-9);
     }
 
     public double LengthSeconds { get; }
@@ -62,7 +63,8 @@ public sealed class JpegRing
         {
             CheckOrder(frame);
             _entries.AddLast(new Entry(frame, jpeg));
-            _bufferedBytes += jpeg.Length;
+            // The newest array given again is a repeat: counting it twice would never be undone.
+            if (!ReferenceEquals(jpeg, _last)) _bufferedBytes += jpeg.Length;
             _last = jpeg;
             _newest = frame;
             TrimLocked();

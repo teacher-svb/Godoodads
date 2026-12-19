@@ -176,6 +176,27 @@ public class ClipFfmpegArgsTests
         Assert.True(missing);
     }
 
+    // clp-m3-mjpeg-runtime: Godot's Image has no BGRA format, so BGRA frames are swapped to RGBA first.
+    [Fact]
+    public void BgraToRgbaSwapsRedAndBlue()
+    {
+        byte[] src = { 1, 2, 3, 255, 10, 20, 30, 0 };
+        var rgba = new byte[8];
+        PixelFormats.BgraToRgba(src, rgba);
+        Assert.Equal(new byte[] { 3, 2, 1, 255, 30, 20, 10, 0 }, rgba);
+        Assert.Throws<System.ArgumentException>(() => PixelFormats.BgraToRgba(src, new byte[7]));
+    }
+
+    [Theory]
+    [InlineData(0.75, 0.75)]
+    [InlineData(0.0, 0.1)]
+    [InlineData(-3.0, 0.1)]
+    [InlineData(1.5, 1.0)]
+    [InlineData(double.NaN, 0.75)]
+    [InlineData(double.PositiveInfinity, 0.75)]
+    public void JpegQualityIsClamped(double quality, double expected) =>
+        Assert.Equal(expected, ClipSettings.SanitizeJpegQuality(quality));
+
     [Fact]
     public void PixelFormatsCoverEightBitOnly()
     {

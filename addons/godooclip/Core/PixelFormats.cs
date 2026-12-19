@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace Godoodads.Clip.Core;
@@ -32,6 +33,24 @@ public static class PixelFormats
                 pixFmt = null;
                 bytesPerPixel = 0;
                 return false;
+        }
+    }
+
+    /// <summary>
+    /// Copies <c>bgra</c> pixels into <c>rgba</c> order for Godot's <c>Image</c>, which has no BGRA format.
+    /// <c>rgba</c> frames go to the encoder as they are: Godot's own conversion to RGB in C++ is faster than a
+    /// C# loop (measured in <c>clp-m3-mjpeg-runtime</c>).
+    /// </summary>
+    public static void BgraToRgba(ReadOnlySpan<byte> source, Span<byte> target)
+    {
+        if (target.Length < source.Length) throw new ArgumentException("The target is too small.", nameof(target));
+        var src = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(source[..(source.Length / 4 * 4)]);
+        var dst = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(target);
+        // Little-endian BGRA as a uint is 0xAARRGGBB; swapping bytes 0 and 2 gives 0xAABBGGRR, RGBA in memory.
+        for (int i = 0; i < src.Length; i++)
+        {
+            uint p = src[i];
+            dst[i] = (p & 0xFF00FF00u) | ((p >> 16) & 0xFFu) | ((p & 0xFFu) << 16);
         }
     }
 }

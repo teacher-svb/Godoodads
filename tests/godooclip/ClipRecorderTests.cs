@@ -29,13 +29,13 @@ public class ClipRecorderTests
         int saved = 0;
         recorder.ClipSaved += (_, _) => saved++;
         AssertThat(recorder.SaveClip("user://godooclip_test/none.ts")).IsEqual(Error.Unavailable);
-        AssertThat(recorder.SaveClip("user://godooclip_test/none.mp4")).IsEqual(Error.Unavailable);
+        AssertThat(recorder.SaveClip("user://godooclip_test/none.avi")).IsEqual(Error.Unavailable);
         AssertThat(recorder.IsRecordingAudio).IsFalse();
         AssertThat(recorder.IsSaving).IsFalse();
         await Tree.ToSignal(Tree, SceneTree.SignalName.ProcessFrame);
         AssertThat(saved).IsEqual(0);
         AssertThat(FileAccess.FileExists("user://godooclip_test/none.ts")).IsFalse();
-        AssertThat(FileAccess.FileExists("user://godooclip_test/none.mp4")).IsFalse();
+        AssertThat(FileAccess.FileExists("user://godooclip_test/none.avi")).IsFalse();
         Tree.Root.RemoveChild(recorder);
     }
 }

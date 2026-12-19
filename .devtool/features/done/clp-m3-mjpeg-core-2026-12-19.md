@@ -6,7 +6,7 @@ assignee: "claude"
 epic: "godooclip"
 dueDate: null
 created: "2026-12-18T23:25:27.000Z"
-modified: "2026-12-18T23:49:59.000Z"
+modified: "2026-12-18T23:52:16.000Z"
 completedAt: "2026-12-18T23:49:59.000Z"
 labels: ["v1.0.0", "m3", "core", "feature"]
 order: "c67"
@@ -58,3 +58,13 @@ After the spike. In Core, tested without the engine:
   - The ffprobe test reads ffprobe's real output.
 
 **Note:** the ffprobe test returns early without ffprobe, as the pipe tests do on Windows.
+
+## Review (stern-reviewer, 2026-12-19): approved, no findings
+**What the reviewer checked:**
+- Every AVI header field and size against the AVI 1.0 structs.
+- ffmpeg decodes without errors with 1 frame, with no audio, with audio shorter than the video, with audio longer than the video, and at 600 frames with 30 s at 48 kHz.
+- A randomized check of 200k ring operations: the byte count always matched the distinct arrays, and the length never passed the capacity.
+
+**Two edge cases it noted, now hardened anyway (Core 769):**
+- **The same array appended twice:** it would have been counted twice. The newest array appended again now counts as a repeat.
+- **Capacity rounding:** 0.7 s × 10 fps (6.999…) rounded up to 8 frames. There is now a 1e-9 margin, and both cases have tests.

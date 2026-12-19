@@ -18,6 +18,7 @@ public static class ClipSettings
     public const string ReportFolderKey = "godooclip/report_folder";
     public const string EnabledKey = "godooclip/enabled";
     public const string FeatureTagKey = "godooclip/feature_tag";
+    public const string JpegQualityKey = "godooclip/jpeg_quality";
 
     public static readonly Vector2I DefaultClipSize = new(854, 480);
     public const int DefaultFps = 20;
@@ -37,6 +38,10 @@ public static class ClipSettings
     /// (brief godooclip §4.5). Editor runs always may record.
     /// </summary>
     public const string DefaultFeatureTag = "playtest";
+
+    /// <summary>JPEG quality of the clip frames (brief §4.6: 0.75 keeps small HUD text readable, ~13.5 MB per 30 s).</summary>
+    public const double DefaultJpegQuality = 0.75;
+    public const double MinJpegQuality = 0.1, MaxJpegQuality = 1.0;
 
     public const int MinSide = 16;
     public const int MaxSide = 4096;
@@ -82,6 +87,10 @@ public static class ClipSettings
         while (end > keep && folder[end - 1] == '/') end--;
         return folder[..end];
     }
+
+    /// <summary>The JPEG quality, clamped to 0.1–1; not a finite number gives the default.</summary>
+    public static double SanitizeJpegQuality(double quality) =>
+        double.IsFinite(quality) ? Math.Clamp(quality, MinJpegQuality, MaxJpegQuality) : DefaultJpegQuality;
 
     /// <summary>The feature tag, trimmed; empty or blank gives the default.</summary>
     public static string SanitizeFeatureTag(string tag) =>

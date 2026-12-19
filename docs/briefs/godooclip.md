@@ -162,6 +162,21 @@ An `EditorExportPlugin` copies ffmpeg next to the executable only for presets wi
   - Float audio is converted to 16-bit with clamping, and cut at the video's end.
   - Sizes are computed first, so the stream need not seek. A clip with no frames, or a file over 1 GiB, is refused before anything is written.
 
+**As built** (`clp-m3-mjpeg-runtime`):
+- **`PacedEncoder`** (Core) holds `FfmpegPipe`'s pacing and timing, moved over: one frame per tick, `StartSeconds`, `TickOfFrame` and `MeanContentDelay`, so the save's audio alignment is unchanged.
+  - Fresh frames are encoded on its thread and appended to the `JpegRing`; ticks with nothing new are repeats.
+  - An encode that throws ends the thread. The recorder then fails with "the JPEG encoder stopped (…)".
+- **The encode:** RGBA frames go straight to `Image.CreateFromData(Rgba8)` and `SaveJpgToBuffer(quality)`; BGRA is swapped to RGBA first (`PixelFormats.BgraToRgba`).
+  - A C# RGBA→RGB loop cost about 2.5 ms per frame more than Godot's own conversion: 0.12 against 0.07 cores.
+- **`SaveClip`** takes `.avi` only. It writes `<path>.partial`, then renames it. The report file is `clip.avi`.
+- **Setting:** `godooclip/jpeg_quality` (0.75, clamped to 0.1–1).
+- **Measured** in nested KWin (demo at 1920×1080, 1500 cubes, `measure.sh`, 2 runs):
+  - Median frame time 0.91 and 0.94 ms with the recorder, against 0.79 and 0.80 ms without.
+  - The encoder uses 0.072–0.074 cores, and the ring holds 11.7 MB.
+  - A 30 s report is `clip.avi`: 600 frames, 30.0 s, 18.1 MB (5.3 MB of it 44.1 kHz audio). ffmpeg decodes it without errors.
+- **Sync check** (Dummy driver, uncapped, 4 runs): mean −1.4, −8.1, −9.3 and +1.3 ms; largest offset per run 70, 137, 75 and 131 ms. These are within M1's acceptance for means (±20 ms). Dummy uncapped already went up to 123 ms there, because of its 93 ms mix chunks.
+- **Encoder failure** (scratch copy whose encoder throws after 12 s): the report at 15 s holds 12.05 s of video and sound, and its `recorder:` line names the error.
+
 **AVI layout** (AVI 1.0, enough below 1 GB; tried out in the spike with `write_avi.py`):
 - `RIFF 'AVI '`, then `LIST 'hdrl'`:
   - `avih`: µs per frame, flags `AVIF_HASINDEX | AVIF_ISINTERLEAVED` (0x110), total frames, 2 streams, width and height.

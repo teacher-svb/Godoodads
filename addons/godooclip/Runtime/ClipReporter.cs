@@ -7,7 +7,7 @@ namespace Godoodads.Clip;
 
 /// <summary>
 /// The autoload <c>Godooclip</c> (brief godooclip §4.4): owns the <see cref="ClipRecorder"/> and turns a
-/// trigger into a report folder <c>&lt;report_folder&gt;/&lt;yyyyMMdd_HHmmss&gt;/</c> holding <c>clip.mp4</c>,
+/// trigger into a report folder <c>&lt;report_folder&gt;/&lt;yyyyMMdd_HHmmss&gt;/</c> holding <c>clip.avi</c>,
 /// <c>message.txt</c> and any files the game adds.
 /// </summary>
 /// <remarks>
@@ -29,7 +29,7 @@ namespace Godoodads.Clip;
 public partial class ClipReporter : Node
 {
     public const string AutoloadName = "Godooclip";
-    public const string ClipFileName = "clip.mp4";
+    public const string ClipFileName = "clip.avi";
     public const string MessageFileName = "message.txt";
 
     /// <summary>A report folder was created; write extra files into it now (<c>message.txt</c> follows).</summary>
@@ -41,7 +41,7 @@ public partial class ClipReporter : Node
     public delegate void ReportSavedEventHandler(string folder, Error error);
 
     /// <summary>
-    /// The recorder stopped by itself (ffmpeg missing or ended); <paramref name="message"/> says why.
+    /// The recorder stopped by itself (the encoder failed); <paramref name="message"/> says why.
     /// <see cref="IsRecording"/> is false from now on; <see cref="StartRecording"/> starts a new recorder.
     /// </summary>
     [Signal]
@@ -119,7 +119,7 @@ public partial class ClipReporter : Node
     }
 
     /// <summary>
-    /// Stops recording: ffmpeg ends and the buffered clip is dropped. Returns Busy while a report is in
+    /// Stops recording: the encoder ends and the buffered clip is dropped. Returns Busy while a report is in
     /// progress (its clip is still being saved), else Ok.
     /// </summary>
     public Error StopRecording()
@@ -128,7 +128,7 @@ public partial class ClipReporter : Node
         if (Recorder == null) return Error.Ok;
         var recorder = Recorder;
         Recorder = null;
-        RemoveChild(recorder); // _ExitTree stops ffmpeg (and waits for a save of its own)
+        RemoveChild(recorder); // _ExitTree stops the encoder (and waits for a save of its own)
         recorder.QueueFree();
         return Error.Ok;
     }
