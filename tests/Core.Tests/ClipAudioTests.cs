@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Godoodads.Tests;
 
-// Brief godooclip §4.3: the audio ring, the shared clock, and the mux into .mp4.
+// Brief godooclip §4.3: the audio ring and the shared clock.
 public class ClipPcmRingTests
 {
     static Vector2[] Frames(int from, int count) =>
@@ -171,139 +171,9 @@ public class ClipAudioClockTests
     }
 
     [Fact]
-    public void ClipClockMapsPtsAndTicksToShownTime()
+    public void ClipClockMapsTicksToShownTime()
     {
-        // Frame 0 at PTS 126000; at 20 fps a frame is 4500 PTS units.
-        Assert.Equal(40, ClipClock.FrameOfPts(126000, 126000 + 40 * 4500, 20));
         // Tick 40 at 20 fps is 2 s after the start; content was 0.08 s old on average.
         Assert.Equal(1000 + 2 - 0.08, ClipClock.ShownAt(1000, 40, 20, 0.08), 9);
-    }
-
-    [Fact]
-    public void RingReportsFirstPtsAndSnapshotStart()
-    {
-        var data = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "clip_testsrc_5s.ts"));
-        var ring = new TsClipRing(2);
-        Assert.Equal(-1, ring.FirstPts);
-        ring.Append(data);
-        Assert.Equal(126000, ring.FirstPts); // ffmpeg's 1.4 s start
-        ring.Snapshot(out long start);
-        // The 2 s ring keeps the GOPs from keyframe 2 (second 2 of the fixture).
-        Assert.Equal(126000 + 2 * 90000, start);
-        Assert.Equal(60, ClipClock.FrameOfPts(ring.FirstPts, start, 30));
-        new TsClipRing(1).Snapshot(out long empty);
-        Assert.Equal(-1, empty);
-    }
-}
-
-public sealed class ClipMuxTests : IDisposable
-{
-    readonly string _dir = Path.Combine(Path.GetTempPath(), "godooclip-mux-" + Guid.NewGuid().ToString("N"));
-
-    public ClipMuxTests() => Directory.CreateDirectory(_dir);
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
-    }
-
-    static string OnPath(string name) =>
-        FfmpegArgs.Locate("", "", System.Environment.GetEnvironmentVariable("PATH"), OperatingSystem.IsWindows(), File.Exists, out _)
-            is string ffmpeg ? Path.Combine(Path.GetDirectoryName(ffmpeg)!, OperatingSystem.IsWindows() ? name + ".exe" : name) : null;
-
-    [Fact]
-    public void MuxArgumentsCopyVideoAndEncodeAacFromStdin()
-    {
-        var mux = FfmpegArgs.BuildMux("/tmp/clip a.ts", 48000, "/tmp/out b.mp4");
-        Assert.Equal("/tmp/clip a.ts", mux[mux.IndexOf("-i") + 1]);
-        Assert.Equal("pipe:0", mux[mux.LastIndexOf("-i") + 1]);
-        Assert.Equal("f32le", mux[mux.IndexOf("-f") + 1]);
-        Assert.Equal("48000", mux[mux.IndexOf("-ar") + 1]);
-        Assert.Equal("copy", mux[mux.IndexOf("-c:v") + 1]);
-        Assert.Equal("aac", mux[mux.IndexOf("-c:a") + 1]);
-        Assert.Contains("-shortest", mux);
-        Assert.Equal("/tmp/out b.mp4", mux[^1]);
-    }
-
-    [Fact]
-    public void RemuxCopiesTheVideoOnly()
-    {
-        var args = FfmpegArgs.BuildRemux("/tmp/a b.ts", "/tmp/o.mp4");
-        Assert.Equal("/tmp/a b.ts", args[args.IndexOf("-i") + 1]);
-        Assert.Single(args, a => a == "-i");
-        Assert.Equal("copy", args[args.IndexOf("-c:v") + 1]);
-        Assert.DoesNotContain("-c:a", args);
-        Assert.Equal("/tmp/o.mp4", args[^1]);
-    }
-
-    [Fact]
-    public void RunFeedsStdinAndReportsExitAndStderr()
-    {
-        if (OperatingSystem.IsWindows()) return;
-        string received = Path.Combine(_dir, "in.bin");
-        string script = Path.Combine(_dir, "stub.sh");
-        File.WriteAllText(script, "#!/bin/sh\ncat > \"$1\"\necho done >&2\nexit 4\n");
-        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var input = new byte[3 * 1024 * 1024]; // larger than a pipe buffer
-        input[^1] = 7;
-        int code = FfmpegRun.Run(script, new[] { received }, input, 10000, out string stderr);
-        Assert.Equal(4, code);
-        Assert.Equal("done", stderr);
-        var got = File.ReadAllBytes(received);
-        Assert.Equal(input.Length, got.Length);
-        Assert.Equal(7, got[^1]);
-    }
-
-    [Fact]
-    public void RunTimesOutAndKills()
-    {
-        if (OperatingSystem.IsWindows()) return;
-        string script = Path.Combine(_dir, "hang.sh");
-        File.WriteAllText(script, "#!/bin/sh\nexec sleep 30\n");
-        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var watch = Stopwatch.StartNew();
-        Assert.Equal(-1, FfmpegRun.Run(script, Array.Empty<string>(), new byte[16], 300, out string stderr));
-        Assert.Contains("timed out", stderr);
-        Assert.True(watch.ElapsedMilliseconds < 10000, $"{watch.ElapsedMilliseconds} ms");
-        Assert.Equal(-1, FfmpegRun.Run(Path.Combine(_dir, "missing"), Array.Empty<string>(), default, 1000, out _));
-    }
-
-    [Fact]
-    public void RealFfmpegMuxesTheFixtureWithATone()
-    {
-        string ffmpeg = OnPath("ffmpeg"), ffprobe = OnPath("ffprobe");
-        if (ffmpeg == null || ffprobe == null || !File.Exists(ffprobe)) return; // needs ffmpeg on PATH
-
-        var ring = new TsClipRing(2);
-        ring.Append(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "clip_testsrc_5s.ts")));
-        string ts = Path.Combine(_dir, "clip.ts"), mp4 = Path.Combine(_dir, "clip with space.mp4");
-        File.WriteAllBytes(ts, ring.Snapshot());
-
-        const int rate = 48000;
-        var samples = new float[rate * 4 * 2]; // 4 s, longer than the 3 s of video: -shortest trims it
-        for (int i = 0; i < samples.Length / 2; i++)
-            samples[2 * i] = samples[2 * i + 1] = 0.3f * MathF.Sin(2 * MathF.PI * 1000 * i / rate);
-
-        int code = FfmpegRun.Run(ffmpeg, FfmpegArgs.BuildMux(ts, rate, mp4),
-            MemoryMarshal.AsBytes(samples.AsSpan()).ToArray(), 30000, out string stderr);
-        Assert.True(code == 0, stderr);
-
-        var probe = Process.Start(new ProcessStartInfo(ffprobe)
-        {
-            ArgumentList = { "-v", "error", "-show_entries", "stream=codec_type,codec_name,start_time,duration",
-                "-of", "csv=p=0", mp4 },
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-        })!;
-        string output = probe.StandardOutput.ReadToEnd();
-        probe.WaitForExit();
-        var lines = output.Trim().Split('\n').Select(l => l.Split(',')).ToDictionary(p => p[1], p => p);
-        Assert.Equal("h264", lines["video"][0]);
-        Assert.Equal("aac", lines["audio"][0]);
-        double V(string type, int col) => double.Parse(lines[type][col], CultureInfo.InvariantCulture);
-        // Both start at the clip start (aac priming may shift the audio by a few ms).
-        Assert.InRange(V("audio", 2) - V("video", 2), -0.03, 0.03);
-        Assert.InRange(V("video", 3), 2.9, 3.1);
-        Assert.InRange(V("audio", 3), 2.9, 3.15);
     }
 }

@@ -12,7 +12,6 @@ public static class ClipSettings
     public const string ClipSizeKey = "godooclip/clip_size";
     public const string FpsKey = "godooclip/fps";
     public const string ClipSecondsKey = "godooclip/clip_seconds";
-    public const string FfmpegPathKey = "godooclip/ffmpeg_path";
     public const string RecordAudioKey = "godooclip/record_audio";
     public const string AudioSecondsKey = "godooclip/audio_seconds";
     public const string ReportFolderKey = "godooclip/report_folder";
@@ -23,7 +22,6 @@ public static class ClipSettings
     public static readonly Vector2I DefaultClipSize = new(854, 480);
     public const int DefaultFps = 20;
     public const double DefaultClipSeconds = 30;
-    public const string DefaultFfmpegPath = "";
     public const bool DefaultRecordAudio = true;
     /// <summary>Negative: the audio covers the whole clip.</summary>
     public const double DefaultAudioSeconds = -1;
@@ -34,8 +32,8 @@ public static class ClipSettings
     /// </summary>
     public const bool DefaultEnabled = false;
     /// <summary>
-    /// Exported builds record only with this feature tag, and only export presets with it get ffmpeg
-    /// (brief godooclip §4.5). Editor runs always may record.
+    /// Exported builds record only with this feature tag (brief godooclip §4.5). Editor runs always may
+    /// record.
     /// </summary>
     public const string DefaultFeatureTag = "playtest";
 

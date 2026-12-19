@@ -6,9 +6,8 @@ godooclip is a **runtime** addon: the `Godooclip` autoload ships in your game. T
 
 **Requirements:**
 - Godot 4.7 or later, the **.NET** edition, and the [.NET SDK](https://dotnet.microsoft.com/download) 8.0 or later.
-- The **Forward+** or **Mobile** renderer.
-- Windows or Linux x86_64 for the bundled ffmpeg.
-- Python 3.8 or later, once, to fetch ffmpeg.
+- The **Forward+** or **Mobile** renderer, on a desktop platform. Tested on Linux; Windows and macOS should work but are not tested yet.
+- Nothing else: no ffmpeg or other program is bundled or needed.
 
 ## Install
 
@@ -16,17 +15,6 @@ godooclip is a **runtime** addon: the `Godooclip` autoload ships in your game. T
 2. **Create a C# solution** if your project has none: *Project → Tools → C# → Create C# solution*.
 3. **Build** the project (the hammer icon, or `dotnet build`).
 4. **Enable** **godooclip** in *Project → Project Settings → Plugins*. This adds the `Godooclip` autoload.
-5. **Fetch ffmpeg** in a terminal, in the project folder:
-
-   ```bash
-   python3 addons/godooclip/tools/fetch_ffmpeg.py
-   ```
-
-   - It downloads godooclip's own ffmpeg builds for Windows and Linux x86_64 and checks their checksums. Each is about 2 MB to download and about 6 MB unpacked.
-   - The builds hold only the parts of FFmpeg that godooclip uses, plus the openh264 encoder. `addons/godooclip/tools/ffmpeg-build/` builds them; `--build` runs that build on your machine with Docker instead of downloading.
-   - It unpacks them into `addons/godooclip/ffmpeg/`. That folder holds a `.gdignore` and a `.gitignore`, so Godot doesn't import it and git doesn't commit it.
-   - `python3 addons/godooclip/tools/fetch_ffmpeg.py linux64` fetches only one platform.
-
 ## Usage
 
 1. **Start recording.** Recording is off by default. Either turn on *Project Settings → Godooclip → Enabled*, or call `StartRecording()` from your own code, for example a debug menu.
@@ -87,35 +75,20 @@ All settings are under *Project Settings → Godooclip*:
 | Audio Seconds | −1 | −1: sound for the whole clip. N: only the last N seconds have sound. 0: no sound. |
 | Report Folder | `user://playtest` | |
 | Jpeg Quality | 0.75 | 0.1–1. Higher is sharper and bigger: about 11, 13.5 and 18 MB per 30 s at 0.6, 0.75 and 0.9. |
-| Ffmpeg Path | empty | Empty: next to the executable, then PATH. |
-| Feature Tag | `playtest` | Exports with this tag get ffmpeg and record. |
+| Feature Tag | `playtest` | Only exports with this tag record. |
 
 ## Exporting a playtest build
 
-1. In *Project → Export*, add a preset for Windows or Linux, or duplicate your release preset.
+1. In *Project → Export*, add a preset, or duplicate your release preset.
 2. On its *Features* tab, set *Custom* to `playtest`.
-3. Export. Next to the executable you get `ffmpeg` (or `ffmpeg.exe`), `ffmpeg-LICENSE.txt` and `ffmpeg-NOTICE.txt`.
+3. Export. Nothing extra is copied: the recorder is part of the game's code.
 
-**Other presets:**
-- A preset without the tag gets none of these files, and the build records nothing: `StartRecording()` and *Enabled* do nothing there.
-- If ffmpeg wasn't fetched, the export log shows an error with the fetch command.
-- A Linux build exported from Windows loses ffmpeg's execute bit. Run `chmod +x ffmpeg` on the Linux machine.
+- A preset without the tag records nothing: `StartRecording()` and *Enabled* do nothing there. Use it for release builds.
+- Runs from the editor always may record.
 
-**In the editor:**
-- Runs from the editor always may record. They use the ffmpeg on your PATH.
-- To try the bundled build, set *Ffmpeg Path* to `res://addons/godooclip/ffmpeg/linux64/ffmpeg` (or `win64/ffmpeg.exe`).
-- Clear it again before exporting. An exported build doesn't find that path, so it warns and then uses the copy next to its executable.
+## Licences
 
-## Licences and patents
-
-- ffmpeg is LGPL v3 and runs as a separate program; godooclip doesn't link to it.
-  - `ffmpeg-LICENSE.txt` holds the licences of everything built into it: FFmpeg (LGPL v3 and GPL v3, plus the headers of its files under other terms), openh264 (BSD-2) and the compiler runtimes.
-  - `ffmpeg-NOTICE.txt` names the versions and links to the source code.
-  - Keep both files next to the executable when you hand out a build.
-- **H.264 patents:**
-  - The bundled build compiles the openh264 encoder from source. Cisco's patent licence covers only the openh264 binaries Cisco distributes itself, so it doesn't cover this build.
-  - Use playtest builds for a small group of testers, never for a public release.
-- Windows SmartScreen or an antivirus may warn about an unsigned `ffmpeg.exe` that comes with a game.
+godooclip has no third-party code or programs. The JPEG encoder is part of Godot (libjpeg-turbo, under Godot's own licences), and saving JPEG frames in AVI with PCM sound needs no patent licence: the baseline JPEG patents have long expired.
 
 ## Demo
 

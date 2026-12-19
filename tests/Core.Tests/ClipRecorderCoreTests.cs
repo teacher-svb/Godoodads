@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Godoodads.Tests;
 
-// Brief godooclip §4.2: frames follow the clock; ffmpeg arguments, encoder choice and lookup.
+// Brief godooclip §4.2: frames follow the clock.
 public class ClipFramePacerTests
 {
     [Fact]
@@ -84,98 +84,9 @@ public class ClipFramePacerTests
     }
 }
 
-public class ClipFfmpegArgsTests
+// Brief godooclip §4.1, §4.6, §5: pixel layouts and the recorder settings.
+public class ClipPixelAndSettingsTests
 {
-    const string Encoders = @"Encoders:
- V..... = Video
- A..... = Audio
- ------
- V....D libx264              libx264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (codec h264)
- V....D libx264rgb           libx264 H.264 RGB (codec h264)
- V....D libopenh264          OpenH264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (codec h264)
- A....D aac                  AAC (Advanced Audio Coding)
-";
-
-    [Fact]
-    public void PrefersOpenH264()
-    {
-        Assert.Equal(ClipEncoder.OpenH264, FfmpegArgs.ChooseEncoder(Encoders));
-    }
-
-    [Fact]
-    public void FallsBackToX264ThenNone()
-    {
-        string noOpen = string.Join("\n", Encoders.Split('\n').Where(l => !l.Contains("libopenh264")));
-        Assert.Equal(ClipEncoder.X264, FfmpegArgs.ChooseEncoder(noOpen));
-        Assert.Equal(ClipEncoder.None, FfmpegArgs.ChooseEncoder(" V....D libx264rgb  RGB only\n"));
-        Assert.Equal(ClipEncoder.None, FfmpegArgs.ChooseEncoder(""));
-        Assert.Equal(ClipEncoder.None, FfmpegArgs.ChooseEncoder(" A....D libx264  not video\n"));
-    }
-
-    [Fact]
-    public void X264ArgumentsHaveOneKeyframePerSecondAndTsOutput()
-    {
-        var args = FfmpegArgs.Build(ClipEncoder.X264, 960, 540, 30, "bgra");
-        AssertPair(args, "-pix_fmt", "bgra");
-        AssertPair(args, "-video_size", "960x540");
-        AssertPair(args, "-framerate", "30");
-        AssertPair(args, "-i", "pipe:0");
-        AssertPair(args, "-c:v", "libx264");
-        AssertPair(args, "-g", "30");
-        AssertPair(args, "-sc_threshold", "0");
-        AssertPair(args, "-crf", "28");
-        AssertPair(args, "-preset", "superfast");
-        AssertPair(args, "-f", "mpegts");
-        Assert.Equal("pipe:1", args[^1]);
-        Assert.Contains("-an", args);
-    }
-
-    [Fact]
-    public void OpenH264ArgumentsUseIt()
-    {
-        var args = FfmpegArgs.Build(ClipEncoder.OpenH264, 640, 360, 25, "rgba");
-        AssertPair(args, "-c:v", "libopenh264");
-        AssertPair(args, "-b:v", "1M");
-        AssertPair(args, "-g", "25");
-        Assert.DoesNotContain("libx264", args);
-    }
-
-    static void AssertPair(List<string> args, string key, string value)
-    {
-        int i = args.LastIndexOf(key);
-        Assert.True(i >= 0 && i + 1 < args.Count, $"{key} missing");
-        // -pix_fmt appears twice (input, output); the input one is checked through IndexOf.
-        if (key == "-pix_fmt") i = args.IndexOf(key);
-        Assert.Equal(value, args[i + 1]);
-    }
-
-    [Fact]
-    public void LocateUsesSettingThenExecutableDirThenPath()
-    {
-        var files = new HashSet<string> { "/game/ffmpeg", "/usr/bin/ffmpeg", "/opt/my ffmpeg/ff" };
-        bool Exists(string p) => files.Contains(p);
-        Assert.Equal("/opt/my ffmpeg/ff", FfmpegArgs.Locate("/opt/my ffmpeg/ff", "/game", "/usr/bin", false, Exists, out bool missing));
-        Assert.False(missing);
-        Assert.Equal("/game/ffmpeg", FfmpegArgs.Locate("", "/game", "/usr/bin", false, Exists, out missing));
-        Assert.False(missing);
-        Assert.Equal("/usr/bin/ffmpeg", FfmpegArgs.Locate("", "/other", "/sbin:/usr/bin", false, Exists, out _));
-        Assert.Null(FfmpegArgs.Locate("", "/other", "/sbin", false, Exists, out _));
-    }
-
-    [Fact]
-    public void MissingSettingFallsBackAndSaysSo()
-    {
-        // A developer's absolute path on a tester's machine: ffmpeg ships next to the executable.
-        var files = new HashSet<string> { "/game/ffmpeg", "/usr/bin/ffmpeg" };
-        bool Exists(string p) => files.Contains(p);
-        Assert.Equal("/game/ffmpeg", FfmpegArgs.Locate("/home/dev/ffmpeg", "/game", "/usr/bin", false, Exists, out bool missing));
-        Assert.True(missing);
-        Assert.Equal("/usr/bin/ffmpeg", FfmpegArgs.Locate("/home/dev/ffmpeg", "/other", "/usr/bin", false, Exists, out missing));
-        Assert.True(missing);
-        Assert.Null(FfmpegArgs.Locate("/home/dev/ffmpeg", "/other", "/sbin", false, Exists, out missing));
-        Assert.True(missing);
-    }
-
     // clp-m3-mjpeg-runtime: Godot's Image has no BGRA format, so BGRA frames are swapped to RGBA first.
     [Fact]
     public void BgraToRgbaSwapsRedAndBlue()

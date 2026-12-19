@@ -4,13 +4,13 @@ using Godot;
 namespace Godoodads.Clip.Core;
 
 /// <summary>
-/// Maps the RenderingDevice format of the captured texture to ffmpeg's rawvideo <c>pix_fmt</c>
+/// Maps the RenderingDevice format of the captured texture to its pixel layout, <c>rgba</c> or <c>bgra</c>
 /// (brief godooclip §4.1, pitfall §6.3: never assume RGBA8).
 /// </summary>
 public static class PixelFormats
 {
     /// <summary>
-    /// The ffmpeg pix_fmt and bytes per pixel for <paramref name="format"/>, or false for a format the
+    /// The pixel layout and bytes per pixel for <paramref name="format"/>, or false for a format the
     /// recorder does not handle. sRGB and UNORM variants hold the same bytes; the encoder treats both as
     /// display-ready colour. The recorder's own SubViewport is never HDR, so 8-bit is all it meets; float
     /// formats would hold linear light and need a conversion first, so they are not mapped.

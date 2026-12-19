@@ -3,15 +3,14 @@ using System;
 namespace Godoodads.Clip.Core;
 
 /// <summary>
-/// Ties the number of frames sent to ffmpeg to a clock (brief godooclip §4.2). ffmpeg stamps rawvideo
-/// frames from their count, so exactly one frame must go out per 1/fps tick: the newest captured frame,
-/// or the previous one again. Frame <c>n</c> is due at <c>n / fps</c> seconds after the start.
+/// Ties the number of clip frames to a clock (brief godooclip §4.2). A clip has a constant frame rate and
+/// no timestamps, so exactly one frame must go out per 1/fps tick: the newest captured frame, or the
+/// previous one again. Frame <c>n</c> is due at <c>n / fps</c> seconds after the start.
 /// </summary>
 /// <remarks>
-/// After a stall (a blocked pipe, a debugger break) the pacer asks for all missed frames as repeats, up to
+/// After a stall (a slow encode, a debugger break) the pacer asks for all missed frames as repeats, up to
 /// <see cref="MaxCatchUp"/>; beyond that the missed frames are skipped and counted, because a ring of
-/// nothing but repeats is useless and writing them would take ffmpeg seconds. Not thread-safe: the writer
-/// thread owns it.
+/// nothing but repeats is useless. Not thread-safe: the encoder thread owns it.
 /// </remarks>
 public sealed class FramePacer
 {
@@ -26,7 +25,7 @@ public sealed class FramePacer
     public int Fps { get; }
     public int MaxCatchUp { get; }
 
-    /// <summary>Frames handed out so far, fresh and repeated (equals ffmpeg's frame count).</summary>
+    /// <summary>Frames handed out so far, fresh and repeated (the clip's frame numbers).</summary>
     public long Sent { get; private set; }
     /// <summary>Frames sent again because no new one had arrived in time.</summary>
     public long Repeats { get; private set; }

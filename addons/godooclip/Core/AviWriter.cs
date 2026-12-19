@@ -14,7 +14,7 @@ public sealed record AviClip(int Width, int Height, int Fps, IReadOnlyList<byte[
 
 /// <summary>
 /// Writes an AVI 1.0 file with an MJPEG video stream and, when there is audio, a 16-bit PCM stereo stream
-/// (brief godooclip §4.6). VLC, ffmpeg and most players open it.
+/// (brief godooclip §4.6). VLC and most players open it.
 /// </summary>
 /// <remarks>
 /// Layout: <c>RIFF 'AVI '</c> with <c>LIST 'hdrl'</c> (<c>avih</c>, one <c>LIST 'strl'</c> per stream),

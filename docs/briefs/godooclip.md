@@ -18,7 +18,7 @@ Existing addons that were considered and don't fit: `Sanmopre/godot_streaming` (
 
 ### 2. Goal
 
-Deliver a C# runtime addon for playtest builds. It keeps the last ~30 seconds of gameplay video and audio in memory. When the game asks for it, the clip is written to disk, and a default popup asks the playtester for a message. It works on Windows and Linux, and only in builds with a `playtest` feature tag; a release build holds neither the recorder nor ffmpeg.
+Deliver a C# runtime addon for playtest builds. It keeps the last ~30 seconds of gameplay video and audio in memory. When the game asks for it, the clip is written to disk, and a default popup asks the playtester for a message. It works on desktop platforms, and only in builds with a `playtest` feature tag; a release build carries the recorder's classes but starts nothing. (Until 2026-12-19 it bundled ffmpeg for Windows and Linux; §4.6.)
 
 ---
 
@@ -29,22 +29,20 @@ Deliver a C# runtime addon for playtest builds. It keeps the last ~30 seconds of
 | Engine | Godot 4.7 or later, .NET build, Forward+ or Mobile (needs a `RenderingDevice`) |
 | Language | C# |
 | Addon | `addons/godooclip/`, namespace `Godoodads.Clip`, release tag `godooclip-v<version>` |
-| Usage | **Runtime**, like godooflip. The editor plugin registers project settings and, in M3, the export hook |
+| Usage | **Runtime**, like godooflip. The editor plugin registers the project settings and the autoload |
 | Capture | Downscaled `SubViewport` copy of the root viewport (default 854×480 at 20 fps), async GPU readback |
-| Encoder | A bundled ffmpeg process fed over stdin. Shipped builds use an **LGPL** ffmpeg with **openh264**; no GPL binary ships (patents: §6.6) |
-| Buffer | MPEG-TS from ffmpeg's stdout, kept in a ring cut at keyframes (one keyframe per second) |
-| Testing | Core unit tests without the engine (TS ring), demo scene with measurements, `ffprobe` on saved clips |
+| Encoder | Godot's own JPEG encoder (`Image.SaveJpgToBuffer`) on a background thread; MJPEG `.avi` with 16-bit PCM (§4.6). Until 2026-12-19: a bundled LGPL ffmpeg with openh264 |
+| Buffer | JPEG frames in a ring keyed by frame number (`JpegRing`). Until 2026-12-19: MPEG-TS cut at keyframes |
+| Testing | Core unit tests without the engine (rings, AVI writer, pacing), demo scene with measurements, `ffprobe` on saved clips |
 
 #### Layout
 
 ```
 addons/godooclip/
   plugin.cfg, README.md, CHANGELOG.md
-  Core/        TS packet ring cut at keyframes, audio PCM ring (M1)
-  Runtime/     ClipRecorder (capture, ffmpeg process, save), autoload and popup (M2)
-  Editor/      Plugin: project settings, export hook (M3)
-  tools/       fetch_ffmpeg.py (M3; in the addon, so the zip carries it)
-  ffmpeg/      fetched builds: <platform>/ffmpeg(.exe), LICENSE.txt, NOTICE.txt (git-ignored, .gdignore)
+  Core/        JpegRing, PacedEncoder, AviWriter, audio PCM ring and clock, report flow
+  Runtime/     ClipRecorder (capture, encoder thread, save), autoload and popup (M2)
+  Editor/      Plugin: project settings and the autoload
 demo/godooclip/
 ```
 
@@ -60,6 +58,8 @@ demo/godooclip/
 - Under the Compatibility renderer there is no `RenderingDevice`: the recorder disables itself with one clear warning and no errors.
 
 #### 4.2 Encoder and ring (M0)
+
+**Replaced by §4.6 (2026-12-19):** the ffmpeg process and the TS ring below are gone; the pacing (one frame per tick, repeats, skips) lives on in `PacedEncoder`. Kept as history.
 
 - ffmpeg runs as a child process: arguments as a list (paths with spaces), `CreateNoWindow` on Windows, raw frames on stdin, `-g <fps>` (one keyframe per second), MPEG-TS on stdout. stderr is drained into a short tail for error messages. On quit, stdin is closed, then ffmpeg gets 2 s before it is killed.
 - **Timestamps follow the clock, not the capture.** ffmpeg's rawvideo input stamps each frame from its count at `-framerate`, so a missing frame would shorten video time against real time, the ring (which trims by PTS) would hold more than the clip length, and audio (M1, wall time) would drift. So the writer thread sends exactly one frame per 1/fps tick of a monotonic clock: the newest captured frame, or the previous one again when the game delivered none in time (slow frames, readback late). Frames that arrive faster are replaced by newer ones, never queued. When stdin blocks because ffmpeg falls behind, the writer catches up with repeats of the last frame so the count stays tied to time; repeats and replaced frames are counted for the measurements.
@@ -106,6 +106,8 @@ As built (`clp-m2-save-popup`):
 
 #### 4.5 Export and ffmpeg (M3)
 
+**Replaced by §4.6 (2026-12-19):** nothing is copied into exports any more, and the export plugin, the fetch script, the build scripts and their workflow are deleted. What stays is the feature-tag gate: an exported build records only with `godooclip/feature_tag`. Kept as history.
+
 An `EditorExportPlugin` copies ffmpeg next to the executable only for presets with the `playtest` feature. `tools/fetch_ffmpeg.py` downloads pinned LGPL builds with openh264 (Windows and Linux x64) into a git-ignored folder; ffmpeg is never committed. The licence text and the source link go into the export.
 
 **As built (M3, `clp-m3-export-ffmpeg`):**
@@ -144,7 +146,7 @@ An `EditorExportPlugin` copies ffmpeg next to the executable only for presets wi
 
 ---
 
-#### 4.6 MJPEG without ffmpeg (M3, planned)
+#### 4.6 MJPEG without ffmpeg (M3)
 
 **Board decision 2026-12-19:** godooclip drops ffmpeg and writes its own MJPEG `.avi` with 16-bit PCM sound. The clips only need to play in VLC on the developer's Linux machine. This removes bundling, hosting, licences and patents (§4.5 and §6.6 are replaced). Cards `clp-m3-mjpeg-core`, `-runtime`, `clp-m3-remove-ffmpeg` and `clp-m3-mjpeg-review`.
 
@@ -199,6 +201,8 @@ Project settings under `godooclip/`: enabled (default off: record from the start
 
 ### 6. Known pitfalls
 
+Pitfalls 4–7 concern the ffmpeg encoder, replaced in M3 (§4.6); they are kept as history.
+
 1. Sync readback (`GetImage`) stalls the GPU pipeline for 11–13 ms at any resolution (§10).
 2. The root viewport's size follows the window, not the project's base size, under `canvas_items` stretch.
 3. The RD texture format differs per machine and per HDR setting; never assume RGBA8.
@@ -218,27 +222,26 @@ Each milestone ends with a board review card.
 | M0 | Video ring | This brief, the TS ring in Core, capture node, ffmpeg process, `SaveClip` to `.ts`, demo, measurements |
 | M1 | Audio | PCM ring, mux into `.mp4`, sync check with a beep-and-flash demo |
 | M2 | Save flow | Autoload, `ClipSaved`, extra-file hook, default popup, report folder |
-| M3 | Export and release | Export hook, ffmpeg fetch script, notices, README, CHANGELOG, 1.0.0 |
+| M3 | Export and release | Feature-tag gate, recorder failure, MJPEG `.avi` without ffmpeg (§4.6), README, CHANGELOG, 1.0.0 |
 
 ---
 
 ### 8. Acceptance criteria
 
-- `ffprobe` reads a saved clip as H.264, 28–32 s, at the configured size. (M0)
+- `ffprobe` reads a saved clip as H.264, 28–32 s, at the configured size. (M0; since M3 MJPEG in `.avi`)
 - A clip saved while the demo runs below the fps setting (for example `Engine.MaxFps = 20` with fps 30) covers the same real time as its duration, within 1 s: a timer shown in the frame reads the same span as ffprobe's duration. (M0)
 - The game side costs at most ~1 ms per frame at 960×540 in the demo, measured. (M0)
 - Compatibility renderer: one message, no errors, no capture. (M0)
 - Audio and picture in sync: mean offset within ±20 ms, and every beep/flash pair within ±100 ms on a real audio driver (board decision 2026-12-18, `clp-m1-sync-check`; was "within one video frame"). Measured with `tools/sync_check.sh`. (M1)
-- One call gives a report folder with the `.mp4` and the message; the popup works with keyboard and controller. (M2)
-- A playtest export holds the recorder and ffmpeg; a release export holds neither, checked on the export file list. (M3)
+- One call gives a report folder with the clip (`.avi` since M3) and the message; the popup works with keyboard and controller. (M2)
+- A playtest export records and reports; a release export records nothing. (M3; was: holds ffmpeg / holds neither, before §4.6)
 
 ---
 
 ### 9. Out of scope for v1
 
-- Surviving a crash (ffmpeg segment files on disk instead of the memory ring): idea card `clp-idea-crash-survival`.
+- Surviving a crash (writing the clip to disk as it records instead of the memory ring): idea card `clp-idea-crash-survival`.
 - The Compatibility renderer, GDScript-only projects, web and mobile exports.
-- A no-ffmpeg fallback (own MJPEG `.avi`: about the same CPU and 50 MB per clip).
 - Uploading reports.
 
 ---
