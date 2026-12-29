@@ -69,14 +69,14 @@ tests/godooscribe/
 
 #### 4.4 The node
 
-- Extends `RichTextLabel`. Properties: a text file, typed text, the format of the typed text, and the options. With a file set, the file wins and its extension decides the format.
+- `ScribeLabel` extends `RichTextLabel`. Properties: a text file, typed text, the format of the typed text, and the options. With a file set, the file wins and its extension decides the format.
 - It converts again when one of these changes, also in the editor. The converted text is **not saved** in the scene: `text` and `bbcode_enabled` are hidden from storage (§10.4).
 - A file that can't be read gives an error naming it; in an exported game the error points at the export plugin.
 
 #### 4.5 Links
 
 - A click always emits a signal with the address.
-- By default (board, 2026-12-29) an absolute `http` or `https` address also opens in the browser. Everything else (`file:`, `res://`, `mailto:`, relative addresses, `#anchors`) only emits the signal. The link text can say anything, so the tooltip shows the real address.
+- By default (board, 2026-12-29) an absolute `http` or `https` address also opens in the browser. Everything else (`file:`, `res://`, `mailto:`, relative addresses, `#anchors`, addresses with a user name before the host) only emits the signal. The link text can say anything, so the tooltip shows the real address. For a web address that is exactly what opens, with a host in other letters in its `xn--` form. An address with invisible characters never opens, and the tooltip shows them as `\u202E` (M2 review).
 - A signal-only mode exists for text the project did not write itself, such as text from players or a server.
 - Nothing opens inside the editor.
 
@@ -104,6 +104,7 @@ tests/godooscribe/
 4. A line with only `- ` or `## ` once caused an endless loop. Its test stays, with a timeout.
 5. `meta_clicked` does nothing by itself, so a `[url]` is only underlined until something handles it.
 6. A missing image shows nothing and logs an error. Godot only ships an image that the preset selects; "selected scenes" presets don't see images named in a text file.
+7. Godot's default theme has no monospace font, so code shows in the normal font until the project's theme sets `mono_font`.
 
 ---
 

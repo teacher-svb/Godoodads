@@ -7,6 +7,8 @@ All notable changes to godooscribe are documented here. The format follows [Keep
 ### Added
 - `ITextConverter`, and `MarkdownToBbcodeConverter` with its options.
 - Backslash escapes in Markdown, such as `\*` for a literal asterisk.
+- `ScribeLabel`: shows a text file or typed text, with a preview in the editor and clickable links.
+- `MarkdownOptions`, and `TextFormats` to add a format.
 
 ### Fixed
 - A bracket or quote in a link or image address no longer breaks its tag.
