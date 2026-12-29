@@ -5,4 +5,9 @@ All notable changes to godooscribe are documented here. The format follows [Keep
 ## [0.1.0] - 2026-12-29
 
 ### Added
-- Addon skeleton. No features yet.
+- `ITextConverter`, and `MarkdownToBbcodeConverter` with its options.
+- Backslash escapes in Markdown, such as `\*` for a literal asterisk.
+
+### Fixed
+- A bracket or quote in a link or image address no longer breaks its tag.
+- Hostile text can't freeze or crash the game: limits on table size, list depth and link length.

@@ -57,8 +57,10 @@ tests/godooscribe/
 
 - `MarkdownToBbcodeConverter`, `MarkdownToBbcodeOptions` and the static `Escape` keep their names, defaults and output. Options: Escape Literal Brackets, Keep Line Breaks, Base Font Size, Lines Above Heading, Lines Below Heading, Rule As Space.
 - Supported: headings, bold, italic, strikethrough, inline code, code blocks, nested lists, quotes, tables, rules, links, autolinks, images.
-- **Backslash escapes** (new, the one intended change in output): a backslash before Markdown punctuation gives that character, also `\|` in a table cell. Inside code, and before any other character, the backslash stays.
-- **Addresses** (fix): `[` and `]` in a link or image address are written as `%5B` and `%5D`. Without that, a `]` ends the tag early, and an address can add BBCode of its own even with Escape Literal Brackets on (§10.7).
+- **Backslash escapes** (new, the one intended change in output): a backslash before Markdown punctuation gives that character, also `\|` in a table cell. Inside code, and before any other character, the backslash stays; the exception is `\|` in a table, which is a pipe inside code too (M1).
+- **Addresses** (fix): `[` and `]` in a link or image address are written as `%5B` and `%5D`, and a space as `%20`; in a link address also `"` and `'` as `%22` and `%27`. Without that, a `]` ends the tag early, and an address can add BBCode of its own even with Escape Literal Brackets on (§10.7).
+
+- **Limits** (M1 review), so that text from others can't freeze or crash a game: a table over 10,000 cells is shown as plain text, list items below level 32 stay on that level, and a link's text and address have at most 2000 characters each.
 
 #### 4.3 Formats
 
@@ -155,4 +157,4 @@ Checked on 2026-12-29 in scratch projects outside the repo, headless, on Godot 4
 4. **Preview text:** a C# `RichTextLabel` subclass that takes `Storage` off `text` and `bbcode_enabled` in `_ValidateProperty` saves a scene without the text.
 5. **Code blocks:** `[code]` keeps line breaks, indentation and `[lb]`/`[rb]`. This is the parsed text; the look is checked in M2.
 6. **4.8 needs `net10.0`:** `GodotSharp` 4.8.0 refuses a `net8.0` project. Code written for `net8.0` compiles there too.
-7. **Addresses:** `[url=https://a]b]x[/url]` shows `b]x`, and `[url=https://a][b]evil[/b]]x[/url]` shows `evil]x`. With `%5D` in the address only `x` shows.
+7. **Addresses:** `[url=https://a]b]x[/url]` shows `b]x`, and `[url=https://a][b]evil[/b]]x[/url]` shows `evil]x`. With `%5D` in the address only `x` shows. A `]` between quotes doesn't end a tag: with `'` or `"` in an address the tag runs on into the text after it.
