@@ -24,7 +24,7 @@ project/assembly_name="Godoodads"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg", "res://addons/godooscatter/plugin.cfg", "res://addons/godoowave/plugin.cfg", "res://addons/godoodungeon/plugin.cfg", "res://addons/godoocurves/plugin.cfg", "res://addons/godooflip/plugin.cfg", "res://addons/godooclip/plugin.cfg")
+enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg", "res://addons/godooscatter/plugin.cfg", "res://addons/godoowave/plugin.cfg", "res://addons/godoodungeon/plugin.cfg", "res://addons/godoocurves/plugin.cfg", "res://addons/godooflip/plugin.cfg", "res://addons/godooclip/plugin.cfg", "res://addons/godooscribe/plugin.cfg")
 
 [godot_mcp]
 

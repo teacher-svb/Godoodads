@@ -32,7 +32,7 @@ addons/<addon>/
   Resources/   Engine-side data types (settings Resources, presets). Not editor-only.
   Adapters/    Engine glue between Core and Godot objects (Mesh -> SurfaceData, MultiMesh writer). Not editor-only.
   Editor/      EditorPlugin, dialogs, menu integration. Everything inside #if TOOLS.
-  Runtime/     Only in runtime addons (godooflip): nodes that ship in the game build and run in play mode.
+  Runtime/     Only in runtime addons (godooflip, godooclip, godooscribe): nodes that ship in the game build and run in play mode.
                Not inside #if TOOLS. They must not depend on Editor/ or editor_tools_common/Editor.
 addons/editor_tools_common/
   Editor/      Shared editor UI: ToolDialog, SpatialMenuHook, NodePickerRow, Notify, UndoHelpers.
@@ -79,7 +79,7 @@ The UX follows Godot's built-in *MultiMesh > Populate Surface*:
 ## Work tracking
 
 - Work is planned and tracked as kanban cards in `.devtool/features/`, using the VS Code extension *Kanban Markdown* (`lachyfs.kanban-markdown`).
-- One card is one small, self-contained ticket. The `epic` field is the project: `"godooscatter"`, `"godoowave"`, `"godoodungeon"`, or `"Godoodads"` for repo-wide work such as release workflows and the root README.
+- One card is one small, self-contained ticket. The `epic` field is the project: `"godooscatter"`, `"godoowave"`, `"godoodungeon"`, `"godoocurves"`, `"godooflip"`, `"godooclip"`, `"godooscribe"`, or `"Godoodads"` for repo-wide work such as release workflows and the root README.
 - `labels` hold everything else, in this order:
   - **Version** the card ships in, always three parts: `"v1.0.0"`, `"v1.3.1"`. Backlog ideas without a release use `"v2.0.0"`.
   - **Milestone** for work towards a 1.0.0: `"m0"` to `"m5"`.
