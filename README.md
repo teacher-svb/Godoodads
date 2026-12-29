@@ -15,7 +15,7 @@ A suite of independent editor addons for Godot 4.7+ (.NET / C#). Each addon live
 
 ## Install an addon
 
-The addons need Godot 4.7 or later, the **.NET** edition, and the [.NET SDK](https://dotnet.microsoft.com/download) 8.0 or later.
+The addons need Godot 4.7 or later, the **.NET** edition, and the [.NET SDK](https://dotnet.microsoft.com/download) 8.0 or later (10.0 or later for Godot 4.8).
 
 1. **Download** the addon's latest zip from [Releases](https://github.com/teacher-svb/Godoodads/releases), for example `godoodungeon-1.3.1.zip`, `godoowave-1.6.0.zip`, `godooscatter-1.3.2.zip` or `godoocurves-1.0.0.zip`. Each release is named after its addon.
 2. **Extract it into your project's root folder**, next to `project.godot`. Every zip contains the addon's folder and `editor_tools_common`, the shared helpers, both under `addons/`. When you install a second Godoodads addon, let the newer `editor_tools_common` replace the older one.
@@ -29,7 +29,7 @@ The addons were renamed in godoowave 1.4.0 and godooscatter 1.3.0. Up to WFC Gen
 
 ## Working on this repository
 
-1. Open this folder in Godot 4.7 .NET and build the project. For the engine tests, run `cp .runsettings.example .runsettings` and set `GODOT_BIN` in it to your Godot binary.
+1. Open this folder in Godot 4.8 .NET (with the .NET SDK 10.0) and build the project. For the engine tests, run `cp .runsettings.example .runsettings` and set `GODOT_BIN` in it to your Godot binary.
 2. Open `demo/godooscatter/demo.tscn` and select the `Scatter` node.
 3. In the 3D toolbar, choose **MultiMesh > Populate Surface (GDDS)**. GDDS is short for Godoodads, the name of this suite.
 

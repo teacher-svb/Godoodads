@@ -3,6 +3,7 @@
 # builds it, and loads it in the headless editor with the plugin enabled.
 #
 # Usage: GODOT=/path/to/godot tools/smoke_test_addon.sh <zip> <addon>
+# For another Godot version than 4.8, also set GODOT_SDK_VERSION, for example 4.7.0.
 set -euo pipefail
 
 if [[ $# -ne 2 || -z "${GODOT:-}" ]]; then
@@ -12,7 +13,12 @@ fi
 
 zip_path=$(realpath "$1")
 addon=$2
-sdk_version=${GODOT_SDK_VERSION:-4.7.0}
+sdk_version=${GODOT_SDK_VERSION:-4.8.0}
+godot_version=${sdk_version%.*}
+framework=net10.0
+if [[ "$godot_version" == 4.7 ]]; then
+    framework=net8.0
+fi
 
 project=$(mktemp -d)
 trap 'rm -rf "$project"' EXIT
@@ -25,7 +31,7 @@ config_version=5
 [application]
 
 config/name="AddonSmokeTest"
-config/features=PackedStringArray("4.7", "C#", "Forward Plus")
+config/features=PackedStringArray("$godot_version", "C#", "Forward Plus")
 
 [dotnet]
 
@@ -41,7 +47,7 @@ EOF
 cat >"$project/AddonSmokeTest.csproj" <<EOF
 <Project Sdk="Godot.NET.Sdk/$sdk_version">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>$framework</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
 </Project>

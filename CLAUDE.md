@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-Godot 4.7 .NET binary: `~/Apps/Godot_v4.7-stable_mono_linux_x86_64/Godot_v4.7-stable_mono_linux.x86_64` (also set in `.runsettings`, which is git-ignored and created from `.runsettings.example`).
+Godot 4.8 .NET binary: `~/Apps/Godot_v4.8-stable_mono_linux_x86_64/Godot_v4.8-stable_mono_linux.x86_64` (also set in `.runsettings`, which is git-ignored and created from `.runsettings.example`).
 
 ```bash
 dotnet build Godoodads.csproj                                      # build the Godot project (addons + engine tests)
