@@ -26,6 +26,7 @@ $GODOT --headless --path . res://demo/godoocurves/tools/build_demo.tscn    # reb
 $GODOT --path . --resolution 1280x720 res://demo/godooflip/tools/shader_check.tscn  # godooflip shader vs Core; needs a window (exit 1 on failure)
 $GODOT --path . --resolution 1280x720 res://demo/godooflip/tools/slot_check.tscn    # godooflip page slots render only when needed; needs a window
 $GODOT --path . --resolution 1280x1080 res://demo/godooscribe/tools/elements_check.tscn -- --shot=/path/out.png  # godooscribe: every element on screen, link hover and click; needs a window
+GODOT=$GODOT demo/godooscribe/tools/export_check.sh                                # godooscribe: real exports, which text files ship (GODOT_SDK_VERSION=4.7.0 for 4.7); ~25 s
 GODOT=$GODOT demo/godooclip/tools/measure.sh [runs] [load]                          # godooclip frame cost with/without recorder, encoder CPU, ffprobe of a clip (nested kwin)
 ```
 

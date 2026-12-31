@@ -9,6 +9,7 @@ All notable changes to godooscribe are documented here. The format follows [Keep
 - Backslash escapes in Markdown, such as `\*` for a literal asterisk.
 - `ScribeLabel`: shows a text file or typed text, with a preview in the editor and clickable links.
 - `MarkdownOptions`, and `TextFormats` to add a format.
+- An export plugin that ships the text files used by the exported scenes and resources, and a project setting for files named only in code.
 
 ### Fixed
 - A bracket or quote in a link or image address no longer breaks its tag.

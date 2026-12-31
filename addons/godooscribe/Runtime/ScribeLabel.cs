@@ -155,7 +155,7 @@ public partial class ScribeLabel : RichTextLabel
             if (file == null)
             {
                 problem = $"can't read '{_textFile}' ({FileAccess.GetOpenError()})."
-                    + (OS.HasFeature("template") ? " Was godooscribe enabled in Project Settings > Plugins when the game was exported?" : "");
+                    + (OS.HasFeature("template") ? " When the game was exported, was the project built first, and godooscribe enabled in Project Settings > Plugins?" : "");
                 return "";
             }
             text = file.GetAsText();

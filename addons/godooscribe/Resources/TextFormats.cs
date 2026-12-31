@@ -18,7 +18,11 @@ public static class TextFormats
     /// <summary>The extensions, without a dot.</summary>
     public static IReadOnlyList<string> Extensions => Formats.Keys.ToArray();
 
-    /// <summary>Adds a format, or replaces the one with this extension.</summary>
+    /// <summary>
+    /// Adds a format, or replaces the one with this extension. Call it in the editor too, for example from a
+    /// <c>[ModuleInitializer]</c> method: otherwise the preview and the export don't know the extension, and its files
+    /// only ship when they are in the project setting <c>godooscribe/export/extra_files</c>.
+    /// </summary>
     public static void Register(string extension, Func<TextFormatOptions> createDefaultOptions) =>
         Formats[extension.TrimStart('.')] = createDefaultOptions;
 

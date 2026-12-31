@@ -84,8 +84,11 @@ tests/godooscribe/
 
 - The export plugin scans every scene and resource **that the preset exports** for quoted `res://` paths with a known extension, and adds those files, each once. This finds our node's files and also paths in a game's own resources, such as Edugame's `CreditsText.TextFile`.
 - Text scenes and resources are read as text. Binary `.scn` and `.res` files are loaded, saved as text in a temporary file and scanned the same way (§10.2).
-- A project setting lists extra files, for paths that only exist in code.
+- A quoted text counts only when it is a path as a whole; a path inside a longer text is not a use.
+- The project setting `godooscribe/export/extra_files` lists extra files, for paths that only exist in code.
 - A used file that doesn't exist gives an export error naming the file and the scene. Godot still finishes the export, with exit code 0 on the command line (§10.3); a plugin can't stop it.
+- The project has to be **built before the export**: on a clean checkout, as in CI, a command-line export without `dotnet build` first doesn't load C# plugins, reports nothing and ships no text files. The addon can't detect that (M3 review).
+- A format that a game registers itself must also be registered in the editor, or its files listed in the setting (M3 review).
 - Rejected: shipping every `.md` file, or importing them as resources (both would ship `CLAUDE.md` and design documents); looking only at our own node (misses other resources); a hand-kept list as the main way (the same chore as `include_filter`).
 
 ---
@@ -153,8 +156,8 @@ Automated unless noted:
 Checked on 2026-12-29 in scratch projects outside the repo, headless, on Godot 4.7.2 and 4.8 with the same results unless noted. The exports were packs; on 4.8 also a full Linux build that was run.
 
 1. **`_ExportFile` runs for every exported scene and resource**, and `AddFile` from there ships a `.md` file, from a GDScript and a C# plugin. A second export gives the same result, "selected scenes" presets work, and files nothing refers to stay out. With a leftover `include_filter`, the file is packed by both and still reads normally.
-2. **Binary scenes:** a `.scn` loaded and saved again as `.tscn` contains the path as text. Only a `.scn` was tried; a `.res` goes through the same loader and is tested in M3.
-3. **Missing file:** `EditorExportPlatform.AddMessage` with type Error prints `ERROR: ...` on the command line, but the pack is still written and the exit code is 0. How the export dialog shows it is not checked yet (M3).
+2. **Binary scenes:** a `.scn` loaded and saved again as `.tscn` contains the path as text. M3 exported a `.scn`, a `.res` and a compressed `.res` this way.
+3. **Missing file:** `EditorExportPlatform.AddMessage` with type Error prints `ERROR: ...` on the command line, but the pack is still written and the exit code is 0. How the export dialog shows it is a manual check in M3.
 4. **Preview text:** a C# `RichTextLabel` subclass that takes `Storage` off `text` and `bbcode_enabled` in `_ValidateProperty` saves a scene without the text.
 5. **Code blocks:** `[code]` keeps line breaks, indentation and `[lb]`/`[rb]`. This is the parsed text; the look is checked in M2.
 6. **4.8 needs `net10.0`:** `GodotSharp` 4.8.0 refuses a `net8.0` project. Code written for `net8.0` compiles there too.
