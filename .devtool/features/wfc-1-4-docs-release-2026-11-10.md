@@ -1,12 +1,12 @@
 ---
 id: "wfc-1-4-docs-release-2026-11-10"
-status: "backlog"
+status: "todo"
 priority: "medium"
 assignee: "claude"
 epic: "godoowave"
 dueDate: null
 created: "2026-11-10T15:00:00.000Z"
-modified: "2026-11-24T15:00:00.000Z"
+modified: "2026-12-19T01:01:08.000Z"
 completedAt: null
 labels: ["v1.7.0", "docs", "release"]
 order: "fA"
