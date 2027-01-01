@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -54,7 +55,7 @@ public class ScribeMarkdownEscapeTests
     [Theory]
     [InlineData("[x](https://a][b]evil)", "[url=https://a%5D%5Bb%5Devil]x[/url]")]
     [InlineData("<https://a][b]evil>", "[url=https://a%5D%5Bb%5Devil]https://a[rb][lb]b[rb]evil[/url]")]
-    [InlineData("![x](res://a[/img][b]y)", "[img]res://a%5B/img%5D%5Bb%5Dy[/img]")]
+    [InlineData("![x](res://a[/img][b]y.png)", "[img]res://a%5B/img%5D%5Bb%5Dy.png[/img]")]
     [InlineData("[x](a`b c`d)", "[url=a`b%20c`d]x[/url]")]          // code in an address is part of the address
     [InlineData("[x](![`c`](b))", "[url=!%5B`c`%5D(b)]x[/url]")]
     [InlineData("[w](https://w.org/Conway's_Game)", "[url=https://w.org/Conway%27s_Game]w[/url]")]
@@ -94,6 +95,15 @@ public class ScribeMarkdownEscapeTests
                 Assert.True(bbcode.Split($"[{name}]").Length + bbcode.Split($"[{name}=").Length + bbcode.Split($"[{name} ").Length - 2
                             == bbcode.Split($"[/{name}]").Length,
                     $"unbalanced {name}: {text} => {bbcode}");
+            var open = new Stack<string>();
+            foreach (Match m in tag.Matches(bbcode))
+            {
+                string name = m.Groups[2].Value;
+                if (m.Groups[1].Length > 0)
+                    Assert.True(open.TryPop(out string last) && last == name, $"crossing {name}: {text} => {bbcode}");
+                else if (name is not ("hr" or "lb" or "rb"))
+                    open.Push(name);
+            }
         }
     });
 
@@ -111,6 +121,8 @@ public class ScribeMarkdownEscapeTests
         { "spaces in a heading", "# a" + Repeat(" ", 40_000) + "b" },
         { "pipes in a row", "|a|" + Repeat("|", 40_000) + "x\n|---|" },
         { "huge table", Repeat("a|", 12_000) + "\n|---|\n" + Repeat("|\n", 12_000) },
+        { "many tables", Repeat(Repeat("a|", 200) + "\n|---|\n" + Repeat("|\n", 198) + "\n", 80_000) },
+        { "too large table that restarts", Repeat("- a|\n|---|\n", 300_000) },
         { "deep list", string.Concat(Enumerable.Range(0, 3_000).Select(n => new string(' ', n) + "- a\n")) },
     };
 
@@ -130,6 +142,53 @@ public class ScribeMarkdownEscapeTests
         Assert.Equal(32, bbcode.Split("[ul]").Length - 1);
         Assert.All(Enumerable.Range(0, 40), n => Assert.Contains($"a{n}", bbcode));
     }
+
+    [Fact]
+    public void All_tables_together_have_the_cell_limit()
+    {
+        string table = Repeat("a|", 200) + "\n|---|\n" + Repeat("|\n", 98) + "\n";   // 100 columns, 50 rows
+        string bbcode = Convert(Repeat(table, table.Length * 5));
+        Assert.Equal(2, bbcode.Split("[table=").Length - 1);
+        Assert.Equal(10_000, bbcode.Split("[cell ").Length - 1);
+    }
+
+    [Theory]
+    [InlineData("**a *b** c* end", "[b]a *b[/b] c* end")]
+    [InlineData("*a ~~b* c~~", "[i]a ~~b[/i] c~~")]
+    [InlineData("**a *b* ~~c~~**", "[b]a [i]b[/i] [s]c[/s][/b]")]
+    public void Crossing_marks_stay_as_typed(string markdown, string bbcode) => Assert.Equal(bbcode, Convert(markdown));
+
+    // A resource file can hold a script that runs when Godot loads it
+    [Theory]
+    [InlineData("user://evil.tres")]
+    [InlineData("user://a.png")]
+    [InlineData("/tmp/a.png")]
+    [InlineData("//host/share/a.png")]
+    [InlineData("\\\\\\\\host\\\\share\\\\a.png")]
+    [InlineData("C:/a.png")]
+    [InlineData("a.png")]
+    [InlineData("file:///tmp/a.png")]
+    [InlineData("https://example.org/a.png")]
+    [InlineData("uid://abc.png")]
+    [InlineData("res://evil.tres")]
+    [InlineData("res://scene.tscn")]
+    [InlineData("res://a")]
+    [InlineData("res://../a.png")]
+    [InlineData("res://C:/a.png")]
+    [InlineData("res://user://a.png")]
+    [InlineData("res:///tmp/a.png")]
+    [InlineData("res:////host/share/a.png")]
+    [InlineData("res://x/../../a.png")]
+    [InlineData("res://.\\./a.png")]   // the escape gives ..
+    [InlineData("res://..\\\\a.png")]
+    public void Other_images_show_their_alt_text(string address) =>
+        Assert.Equal("see [b]this[/b] end", Convert($"see ![**this**]({address}) end"));
+
+    [Theory]
+    [InlineData("res://a.png")]
+    [InlineData("res://ui/icons/v1..2/a.SVG")]
+    public void Images_of_the_game_are_loaded(string address) =>
+        Assert.Equal($"[img]{address}[/img]", Convert($"![x]({address})"));
 
     private static string Repeat(string part, int length) => string.Concat(Enumerable.Repeat(part, length / part.Length));
 }

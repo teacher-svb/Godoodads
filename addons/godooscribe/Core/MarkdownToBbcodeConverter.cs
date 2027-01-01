@@ -11,7 +11,8 @@ namespace Godoodads.Scribe.Core;
 /// </summary>
 public sealed class MarkdownToBbcodeConverter : ITextConverter
 {
-    // Limits for hostile text; more is shown as plain text (table), or on the deepest level (list)
+    // Limits for hostile text; more is shown as plain text (cells of all tables
+    // together), or on the deepest level (list)
     private const int MaxTableCells = 10_000;
     private const int MaxListDepth = 32;
 
@@ -34,6 +35,8 @@ public sealed class MarkdownToBbcodeConverter : ITextConverter
         var output = new System.Text.StringBuilder();
         string gap = "";   // between the last block and the next
         int i = 0;
+        int cellsLeft = MaxTableCells;
+        int plainTableEnd = 0;   // the lines before it belong to a table that was too large
 
         void Add(string block, bool heading = false)
         {
@@ -116,9 +119,9 @@ public sealed class MarkdownToBbcodeConverter : ITextConverter
             }
 
             // Table
-            if (HasPipe(line) && i + 1 < lines.Length &&
+            if (i >= plainTableEnd && HasPipe(line) && i + 1 < lines.Length &&
                 Regex.IsMatch(lines[i + 1].Trim(), @"^\|?\s*:?-{3,}.*$") &&
-                TryRenderTable(lines, ref i, out string table))
+                TryRenderTable(lines, ref i, ref cellsLeft, ref plainTableEnd, out string table))
             {
                 Add(table);
                 continue;
@@ -154,7 +157,7 @@ public sealed class MarkdownToBbcodeConverter : ITextConverter
                Regex.IsMatch(line.Trim(), @"^(\*\s*){3,}$|^(_\s*){3,}$|^(-\s*){3,}$");
     }
 
-    private bool TryRenderTable(string[] lines, ref int i, out string table)
+    private bool TryRenderTable(string[] lines, ref int i, ref int cellsLeft, ref int plainTableEnd, out string table)
     {
         table = null;
         int end = i + 2;   // after the header and the separator row
@@ -162,8 +165,13 @@ public sealed class MarkdownToBbcodeConverter : ITextConverter
             end++;
 
         var header = SplitTableRow(lines[i]);
-        if ((long)header.Length * (end - i - 1) > MaxTableCells)
+        long cells = (long)header.Length * (end - i - 1);
+        if (cells > cellsLeft)
+        {
+            plainTableEnd = end;
             return false;
+        }
+        cellsLeft -= (int)cells;
 
         var rows = lines[(i + 2)..end].Select(SplitTableRow);
         i = end;
@@ -293,9 +301,13 @@ public sealed class MarkdownToBbcodeConverter : ITextConverter
 
         // The lengths are limited because every [ or < without an end would search the
         // rest of the line, and (?>) skips retries that can't match
-        // Images: ![alt](url)
+        // Images: ![alt](url), only the alt text when the image may not be loaded
         text = Regex.Replace(text, @"!\[((?>[^\]]{0,2000}))\]\(((?>[^)\s]{1,2000}))\)", m =>
-            Hold($"[img]{EscapeAddress(Source(m.Groups[2].Value))}[/img]", Source(m.Value)));
+        {
+            string address = Source(m.Groups[2].Value);
+            return Hold(ImagePolicy.IsGameImage(address) ? $"[img]{EscapeAddress(address)}[/img]" : Finish(Emphasis(m.Groups[1].Value)),
+                        Source(m.Value));
+        });
 
         // Links: [text](url)
         text = Regex.Replace(text, @"\[((?>[^\]]{1,2000}))\]\(((?>[^)\s]{1,2000}))(?:\s+""[^""]*"")?\)", m =>
@@ -325,11 +337,28 @@ public sealed class MarkdownToBbcodeConverter : ITextConverter
     {
         if (_options.EscapeLiteralBrackets)
             text = Escape(text);
-        text = Regex.Replace(text, @"\*\*(?!\*)((?:[^*]|\*(?!\*))+?)\*\*", "[b]$1[/b]");
-        text = Regex.Replace(text, @"__([^_]+?)__", "[b]$1[/b]");
-        text = Regex.Replace(text, @"(?<!\*)\*([^*\n]+?)\*(?!\*)", "[i]$1[/i]");
-        text = Regex.Replace(text, @"(?<!\w)_([^_]+?)_(?!\w)", "[i]$1[/i]");
-        return Regex.Replace(text, @"~~([^~]+?)~~", "[s]$1[/s]");
+        text = Wrap(text, @"\*\*(?!\*)((?:[^*]|\*(?!\*))+?)\*\*", "b");
+        text = Wrap(text, @"__([^_]+?)__", "b");
+        text = Wrap(text, @"(?<!\*)\*([^*\n]+?)\*(?!\*)", "i");
+        text = Wrap(text, @"(?<!\w)_([^_]+?)_(?!\w)", "i");
+        return Wrap(text, @"~~([^~]+?)~~", "s");
+    }
+
+    // Marks that would cross tags added before, as in **a *b** c*, stay as typed: Godot can't read crossing tags
+    private static string Wrap(string text, string pattern, string tag) =>
+        Regex.Replace(text, pattern, m => ClosesItsTags(m.Groups[1].Value) ? $"[{tag}]{m.Groups[1].Value}[/{tag}]" : m.Value);
+
+    private static bool ClosesItsTags(string text)
+    {
+        var open = new Stack<string>();
+        foreach (Match tag in Regex.Matches(text, @"\[(/?)([bis])\]"))
+        {
+            if (tag.Groups[1].Length == 0)
+                open.Push(tag.Groups[2].Value);
+            else if (!open.TryPop(out string name) || name != tag.Groups[2].Value)
+                return false;
+        }
+        return open.Count == 0;
     }
 
     /// <summary>Plain text for a BBCode label: brackets as <c>[lb]</c> / <c>[rb]</c>.</summary>

@@ -171,6 +171,21 @@ public class ScribeLabelTests
         AssertThat(label.GetTooltip()).IsEqual("own");
     }
 
+    [TestCase]
+    [RequireGodotRuntime]
+    public void An_image_address_can_not_run_a_script()
+    {
+        const string evil = "user://scribe_evil.tres", mark = "scribe_evil_ran";
+        Write(evil, "[gd_resource type=\"Resource\" load_steps=2 format=3]\n\n[sub_resource type=\"GDScript\" id=\"1\"]\n"
+            + $"script/source = \"extends Resource\nfunc _init():\n\tEngine.set_meta('{mark}', true)\n\"\n\n[resource]\nscript = SubResource(\"1\")\n");
+        var label = InTree(new ScribeLabel { SourceText = $"see ![this]({evil}) end" });
+        AssertThat(label.GetParsedText()).IsEqual("see this end");
+        AssertThat(Engine.Singleton.HasMeta(mark)).IsFalse();
+        ResourceLoader.Load(evil);   // the file is a real danger, so the check above means something
+        AssertThat(Engine.Singleton.HasMeta(mark)).IsTrue();
+        Engine.Singleton.RemoveMeta(mark);
+    }
+
     // Godot's own reading of the tags, not only our strings: no address may swallow or add text (AC-4).
     [TestCase]
     [RequireGodotRuntime]

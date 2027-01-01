@@ -3,7 +3,7 @@
 ## Sub-project 7: godooscribe
 
 **Decisions by:** the board (Syndias)
-**Status:** plan approved for M0 by the board on 2026-12-29. Milestones M0–M4 in §7, tracked in the epic `godooscribe` with the labels `v1.0.0` and `m0` to `m4`.
+**Status:** 1.0.0, accepted by the board on 2027-01-01. Plan approved by the board on 2026-12-29. Milestones M0–M4 in §7, tracked in the epic `godooscribe` with the labels `v1.0.0` and `m0` to `m4`.
 **Source:** the Edugame card `addon-markdown-bbcode-2026-12-29` and Edugame's `scripts/Lib/MDtoBB.cs`, the board's own code without third-party parts. Edugame is only read, never changed from here.
 
 ---
@@ -60,7 +60,9 @@ tests/godooscribe/
 - **Backslash escapes** (new, the one intended change in output): a backslash before Markdown punctuation gives that character, also `\|` in a table cell. Inside code, and before any other character, the backslash stays; the exception is `\|` in a table, which is a pipe inside code too (M1).
 - **Addresses** (fix): `[` and `]` in a link or image address are written as `%5B` and `%5D`, and a space as `%20`; in a link address also `"` and `'` as `%22` and `%27`. Without that, a `]` ends the tag early, and an address can add BBCode of its own even with Escape Literal Brackets on (§10.7).
 
-- **Limits** (M1 review), so that text from others can't freeze or crash a game: a table over 10,000 cells is shown as plain text, list items below level 32 stay on that level, and a link's text and address have at most 2000 characters each.
+- **Images** (M4 review): only a `res://` path of an image file is loaded; any other address shows the alt text. Godot loads what is in `[img]` as any resource, and a `.tres` can contain a script that runs when it loads: from `user://` on 4.7.2 and 4.8, and from anywhere on the disk on 4.7.2. An exported game looks for a `res://` path that is not in the pack on the disk, without the `res://`, so a drive (`res://C:/`) or a double slash in it is refused. A folder next to the game stays reachable; who can write there can also replace the game.
+- **Crossing marks** (M4 review), as in `**a *b** c*`, stay partly as typed, because Godot can't read crossing tags.
+- **Limits** (M1 and M4 review), so that a short text can't use up all memory: a text has at most 10,000 table cells, and a table that doesn't fit is shown as plain text, list items below level 32 stay on that level, and a link's text and address have at most 2000 characters each.
 
 #### 4.3 Formats
 
@@ -132,7 +134,7 @@ Automated unless noted:
 - **AC-1 Formats:** a test adds a format without changing the Markdown classes. Core uses no Godot type.
 - **AC-2 Behaviour kept:** the 9 checks from Edugame pass with their expected output unchanged, including the endless-loop one.
 - **AC-3 Escapes:** `\*` gives a literal `*`, and every case of §4.2 is tested.
-- **AC-4 Addresses:** no address can end its tag or add BBCode.
+- **AC-4 Addresses:** no address can end its tag or add BBCode, and no image address loads anything but an image file under `res://`.
 - **AC-5 Node:** file, typed text, precedence, changed options and a missing file behave as in §4.4.
 - **AC-6 Preview:** the editor shows the converted text, and the saved scene doesn't contain it. (The preview itself: manual check.)
 - **AC-7 Links:** only absolute http/https addresses open, once per click, and every click emits the signal. (Opening the browser: manual check.)

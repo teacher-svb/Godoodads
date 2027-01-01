@@ -12,7 +12,7 @@ A suite of independent editor addons for Godot 4.7+ (.NET / C#). Each addon live
 | godoocurves | `addons/godoocurves/` | 1.0.0, see its [README](addons/godoocurves/README.md) | [docs/briefs/godoocurves.md](docs/briefs/godoocurves.md) |
 | godooflip (runtime page-flip book) | `addons/godooflip/` | 1.0.2, see its [README](addons/godooflip/README.md) | [docs/briefs/godooflip.md](docs/briefs/godooflip.md) |
 | godooclip (runtime playtest clips) | `addons/godooclip/` | 1.0.0, see its [README](addons/godooclip/README.md) | [docs/briefs/godooclip.md](docs/briefs/godooclip.md) |
-| godooscribe (text formats for RichTextLabel) | `addons/godooscribe/` | In development | [docs/briefs/godooscribe.md](docs/briefs/godooscribe.md) |
+| godooscribe (text formats for RichTextLabel) | `addons/godooscribe/` | 1.0.0, see its [README](addons/godooscribe/README.md) | [docs/briefs/godooscribe.md](docs/briefs/godooscribe.md) |
 
 ## Install an addon
 

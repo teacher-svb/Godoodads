@@ -2,7 +2,9 @@
 
 All notable changes to godooscribe are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - 2026-12-29
+## [1.0.0] - 2027-01-01
+
+First release.
 
 ### Added
 - `ITextConverter`, and `MarkdownToBbcodeConverter` with its options.
@@ -13,4 +15,8 @@ All notable changes to godooscribe are documented here. The format follows [Keep
 
 ### Fixed
 - A bracket or quote in a link or image address no longer breaks its tag.
-- Hostile text can't freeze or crash the game: limits on table size, list depth and link length.
+- Marks that cross, as in `**a *b** c*`, no longer show a stray tag.
+
+### Security
+- An image address only loads an image file under `res://`. Godot loads any resource there, and a resource can contain a script that runs.
+- Limits on table cells, list depth and link length, so that a short text can't use up all memory.
