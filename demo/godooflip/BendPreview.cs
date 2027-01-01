@@ -56,7 +56,7 @@ public partial class BendPreview : Control
 
     private void AddSpin(HBoxContainer bar, string label, float min, float max, float value, System.Action<float> set)
     {
-        var spin = new SpinBox { MinValue = min, MaxValue = max, Step = 0.05, Value = value, Prefix = label, CustomMinimumSize = new Vector2(130, 0) };
+        var spin = new SpinBox { MinValue = min, MaxValue = max, Step = 0.05, Value = value, Format = label + " %s", CustomMinimumSize = new Vector2(130, 0) };
         spin.ValueChanged += v => { set((float)v); QueueRedraw(); };
         bar.AddChild(spin);
     }

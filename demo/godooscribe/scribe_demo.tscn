@@ -1,0 +1,97 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://demo/godooscribe/ScribeDemo.cs" id="1_demo"]
+[ext_resource type="Script" path="res://addons/godooscribe/Runtime/ScribeLabel.cs" id="2_label"]
+[ext_resource type="Script" path="res://addons/godooscribe/Resources/MarkdownOptions.cs" id="3_options"]
+
+[sub_resource type="SystemFont" id="Font_mono"]
+font_names = PackedStringArray("monospace")
+
+[sub_resource type="Theme" id="Theme_demo"]
+RichTextLabel/fonts/mono_font = SubResource("Font_mono")
+
+[sub_resource type="Resource" id="Options_file"]
+script = ExtResource("3_options")
+BaseFontSize = 16
+
+[sub_resource type="Resource" id="Options_typed"]
+script = ExtResource("3_options")
+KeepLineBreaks = true
+BaseFontSize = 16
+
+[node name="ScribeDemo" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = SubResource("Theme_demo")
+script = ExtResource("1_demo")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.12, 0.13, 0.16, 1)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 16
+
+[node name="Rows" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Columns" type="HBoxContainer" parent="Margin/Rows"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 32
+
+[node name="File" type="RichTextLabel" parent="Margin/Rows/Columns"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("2_label")
+TextFile = "res://demo/godooscribe/about.md"
+Options = SubResource("Options_file")
+
+[node name="Right" type="VBoxContainer" parent="Margin/Rows/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Editor" type="TextEdit" parent="Margin/Rows/Columns/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+wrap_mode = 1
+
+[node name="Typed" type="RichTextLabel" parent="Margin/Rows/Columns/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("2_label")
+SourceText = "## Type here
+This label shows **typed text** and converts it *while you type*.
+Line breaks stay, because **Keep Line Breaks** is on.
+
+[A link](https://godotengine.org) in this text only emits a signal."
+Options = SubResource("Options_typed")
+OpenWebLinks = false
+
+[node name="Clicked" type="Label" parent="Margin/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Click a link: its address shows here."

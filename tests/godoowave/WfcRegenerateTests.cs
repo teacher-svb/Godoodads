@@ -431,10 +431,10 @@ public class WfcRegenerateTests
     public void An_empty_settings_entry_from_1_1_reads_as_none()
     {
         var map = Map(null);
-        // As the 1.1 undo did: the entry existed, then the property was set to null.
+        // As the 1.1 undo did: the entry existed, then the property was set to null. Godot 4.7 keeps an
+        // empty entry, 4.8 removes it (gdd-godot-4-8); both have to read as none.
         map.SetMeta(WfcSettings.MetaKey, new WfcSettings());
         map.Set("metadata/" + WfcSettings.MetaKey, default(Variant));
-        AssertThat(map.HasMeta(WfcSettings.MetaKey)).IsTrue();
         AssertThat(WfcSettings.StoredOn(map)).IsNull();
     }
 

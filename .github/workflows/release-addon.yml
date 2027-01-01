@@ -10,8 +10,8 @@ permissions:
   contents: write
 
 env:
-  GODOT_RELEASE: 4.7-stable
-  GODOT_NAME: Godot_v4.7-stable_mono_linux
+  # The addons support 4.7 and later; the repo itself builds with 4.8.
+  GODOT_VERSIONS: 4.8 4.7
 
 jobs:
   release:
@@ -25,7 +25,9 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: |
+            8.0.x
+            10.0.x
 
       - name: Parse tag
         run: |
@@ -42,13 +44,20 @@ jobs:
 
       - name: Download Godot
         run: |
-          curl -fsSL -o godot.zip \
-            "https://github.com/godotengine/godot-builds/releases/download/$GODOT_RELEASE/${GODOT_NAME}_x86_64.zip"
-          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
-          echo "GODOT=$RUNNER_TEMP/godot/${GODOT_NAME}_x86_64/$GODOT_NAME.x86_64" >> "$GITHUB_ENV"
+          for version in $GODOT_VERSIONS; do
+            curl -fsSL -o godot.zip \
+              "https://github.com/godotengine/godot-builds/releases/download/$version-stable/Godot_v$version-stable_mono_linux_x86_64.zip"
+            unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          done
 
       - name: Smoke test in a clean project
-        run: bash tools/smoke_test_addon.sh "dist/$ADDON-$VERSION.zip" "$ADDON"
+        run: |
+          for version in $GODOT_VERSIONS; do
+            name=Godot_v$version-stable_mono_linux
+            echo "== Godot $version"
+            GODOT="$RUNNER_TEMP/godot/${name}_x86_64/$name.x86_64" GODOT_SDK_VERSION="$version.0" \
+              bash tools/smoke_test_addon.sh "dist/$ADDON-$VERSION.zip" "$ADDON"
+          done
 
       - name: Publish GitHub Release
         env:

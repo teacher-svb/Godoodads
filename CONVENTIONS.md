@@ -4,7 +4,8 @@ These rules apply to every addon in the Godot Editor Tools suite.
 
 ## Engine and language
 
-- Godot **4.7+ .NET**, C# targeting `net8.0`. One Godot project (`Godoodads.csproj`) serves as the demo and test project for all addons.
+- The repo builds with Godot **4.8 .NET**, C# targeting `net10.0`. One Godot project (`Godoodads.csproj`) serves as the demo and test project for all addons.
+- The addons support Godot **4.7+**, where projects target `net8.0`: use no API or default language feature that is new in 4.8, .NET 10 or C# 13+. The release workflow smoke-tests every zip on both versions.
 - Wrap editor-only code (anything that touches `EditorPlugin`, `EditorInterface` or editor controls) in `#if TOOLS`.
 - Godot classes are `partial`. Classes that run inside the editor carry `[Tool]`. A script that is referenced by path (`plugin.cfg`, `.tres`) has a file name that matches its class name.
 - A node script's constructor runs when the script is attached, which can be after a scene has set the node's native properties. Do not set user-facing native properties there (override `_GetMinimumSize` instead of setting Custom Minimum Size). In hand-written `.tscn` files, put `script = ...` first under the node header, as the editor does.
@@ -31,7 +32,7 @@ addons/<addon>/
   Resources/   Engine-side data types (settings Resources, presets). Not editor-only.
   Adapters/    Engine glue between Core and Godot objects (Mesh -> SurfaceData, MultiMesh writer). Not editor-only.
   Editor/      EditorPlugin, dialogs, menu integration. Everything inside #if TOOLS.
-  Runtime/     Only in runtime addons (godooflip): nodes that ship in the game build and run in play mode.
+  Runtime/     Only in runtime addons (godooflip, godooclip, godooscribe): nodes that ship in the game build and run in play mode.
                Not inside #if TOOLS. They must not depend on Editor/ or editor_tools_common/Editor.
 addons/editor_tools_common/
   Editor/      Shared editor UI: ToolDialog, SpatialMenuHook, NodePickerRow, Notify, UndoHelpers.
@@ -66,7 +67,7 @@ The UX follows Godot's built-in *MultiMesh > Populate Surface*:
 | Engine tests (gdUnit4, headless Godot) | `tests/<addon>/` (compiled into the Godot project) | `dotnet test Godoodads.csproj --settings .runsettings` |
 
 - Run a single test with `--filter "FullyQualifiedName~<name>"`.
-- `.runsettings` points `GODOT_BIN` at the Godot 4.7 .NET binary. It is machine-specific and git-ignored: create it once with `cp .runsettings.example .runsettings` and set your own path.
+- `.runsettings` points `GODOT_BIN` at the Godot 4.8 .NET binary. It is machine-specific and git-ignored: create it once with `cp .runsettings.example .runsettings` and set your own path.
 - Headless runs use a dummy rendering server. `MultiMesh.GetInstanceTransform` returns zeros there, so assert on `MultiMesh.Buffer`. Mesh surface arrays and `Image` work normally.
 - Put math in Core so it can be tested quickly. Use engine tests only for code that has to touch engine objects.
 - UI is checked by hand in the editor. Record the results on the card or the milestone review card.
@@ -78,7 +79,7 @@ The UX follows Godot's built-in *MultiMesh > Populate Surface*:
 ## Work tracking
 
 - Work is planned and tracked as kanban cards in `.devtool/features/`, using the VS Code extension *Kanban Markdown* (`lachyfs.kanban-markdown`).
-- One card is one small, self-contained ticket. The `epic` field is the project: `"godooscatter"`, `"godoowave"`, `"godoodungeon"`, or `"Godoodads"` for repo-wide work such as release workflows and the root README.
+- One card is one small, self-contained ticket. The `epic` field is the project: `"godooscatter"`, `"godoowave"`, `"godoodungeon"`, `"godoocurves"`, `"godooflip"`, `"godooclip"`, `"godooscribe"`, or `"Godoodads"` for repo-wide work such as release workflows and the root README.
 - `labels` hold everything else, in this order:
   - **Version** the card ships in, always three parts: `"v1.0.0"`, `"v1.3.1"`. Backlog ideas without a release use `"v2.0.0"`.
   - **Milestone** for work towards a 1.0.0: `"m0"` to `"m5"`.
